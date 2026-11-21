@@ -2,7 +2,7 @@
 
 自然语言 / 简短控制代码 → DFA 建模 → 人工确认 → 确定性推演与真实轨迹复盘。
 
-当前**第 1–5 步已完成本地验收，第 6–7 步容器和压缩发布已验收，第 8 步服务器发布、恢复演练与公网8080浏览器验收已通过；真实LLM仍待凭据验证**：工程骨架、FSM 静态校验、会话、模型版本与确认、SQLite、确定性推演/Undo、三个 Agent 的 OpenAI 兼容调用、完整前端工作台与状态图，以及真实浏览器端到端联调套件。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
+当前**第 1–5 步已完成本地验收，第 6–7 步容器和压缩发布已验收，第 8 步服务器发布、恢复演练与公网8080浏览器验收已通过；真实LLM已配置，提供商禁止应用SDK直连，成功调用待开通权限**：工程骨架、FSM 静态校验、会话、模型版本与确认、SQLite、确定性推演/Undo、三个 Agent 的 OpenAI 兼容调用、完整前端工作台与状态图，以及真实浏览器端到端联调套件。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
 
 ## 环境
 
@@ -253,7 +253,7 @@ docker build "${args[@]}" --target web-prebuilt -t fsm-web:20261121-01 .
 
 ## 发布与运维
 
-本轮应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261121-03`，HTTP演示配置。2026-11-21安全组放行后，公网首页与`/api/health`均200，直接公网浏览器2项通过；报告使用public模式，见[第8步验收记录](docs/reviews/step-08.md)。生产口令与会话密钥随机生成，保存在本地`.env.prod`及每个服务器发布目录的`.env.prod`（0600），不在README或Git输出。SSH密码来自用户指定的外部`password`文件，不上传服务器、不复用作应用口令。
+本轮应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261121-05`，HTTP演示配置。2026-11-21安全组放行后，公网首页与`/api/health`均200，直接公网浏览器2项通过；报告使用public模式，见[第8步验收记录](docs/reviews/step-08.md)。生产口令与会话密钥随机生成，保存在本地`.env.prod`及每个服务器发布目录的`.env.prod`（0600），不在README或Git输出。SSH密码来自用户指定的外部`password`文件，不上传服务器、不复用作应用口令。
 
 镜像在服务器验证后执行`docker save --output /opt/fsm/builds/fsm-<tag>.tar fsm-api:<tag> fsm-web:<tag>`，SFTP下载到`.artifacts`，本地只压缩：
 
@@ -269,7 +269,7 @@ pwsh -NoProfile -File deploy/Upload.ps1 `
   -Server root@120.55.181.240 `
   -PasswordFile E:/school/PythonProject/Test/password `
   -KnownHosts .cache/ssh/known_hosts `
-  -Tag 20261121-03 -TimeoutSeconds 900
+  -Tag 20261121-05 -TimeoutSeconds 900
 ```
 
 命令示例中的已发布tag不能重复使用；新发布需新tag、对应镜像归档及`.env.prod`镜像标签。上传工具固定SSH主机指纹，未知/变更指纹拒绝连接，不自动跳过校验。仅上传Compose、生产env、归档及7个运维文件；新目录0700、env0600、运维脚本0644。连接/输出脱敏，失败保留发布证据，不重发状态修改。网络不可用且paramiko5.1.0已缓存时可在当前进程设`UV_OFFLINE=1`，不修改全局配置。
@@ -294,13 +294,13 @@ $env:FSM_PUBLIC_URL='http://120.55.181.240:8080'
 $env:FSM_DEPLOY_ACCESS_MODE='public'
 $env:FSM_DEPLOY_ENV_FILE=Join-Path $PWD '.env.prod'
 $env:FSM_E2E_BROWSER_CHANNEL='chrome'
-$env:FSM_DEPLOY_EXPECT_NO_LLM='true' # 仅未配置LLM时的负例；不是AI成功验收
+$env:FSM_DEPLOY_EXPECT_NO_LLM='false' # 当前已配置；未配置负例不适用
 $env:FSM_DEPLOY_ARTIFACT_DIR=Join-Path $PWD '.artifacts/deployment-browser/NEW_RUN'
 New-Item -ItemType Directory $env:FSM_DEPLOY_ARTIFACT_DIR | Out-Null
 node frontend/node_modules/playwright/cli.js test --config frontend/playwright.deploy.config.ts
 ```
 
-若用SSH隧道诊断，改为本机转发origin并设`FSM_DEPLOY_ACCESS_MODE=ssh-tunnel`，报告会明确访问边界。真实LLM需要另配置`LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`并验证建模、修订、复盘；未提供时三案例和确定性推演仍可用。
+若用SSH隧道诊断，改为本机转发origin并设`FSM_DEPLOY_ACCESS_MODE=ssh-tunnel`，报告会明确访问边界。当前三项LLM配置已写入；服务商开通应用权限或更换服务商后，需要重新验收建模、修订、复盘。三案例和确定性推演不依赖外部模型，可继续使用。
 
 ## 项目结构与阶段提交
 
@@ -316,4 +316,6 @@ fsm-agent/
   实施计划.md           唯一维护源，父目录保留同步交付副本
 ```
 
-每阶段先验证，执行独立 Review，修复并复测，记录结果，再仅暂存相关文件并创建本地 Git 提交。默认不 push。真实环境文件、密钥、数据库、依赖目录和构建产物不入库。容器、发布与LF换行Bash运维脚本已交付，服务器内部、备份回滚、公网健康与浏览器验收已通过；真实LLM成功联调仍待凭据，不宣称全部AI功能验收完成。
+每阶段先验证，执行独立 Review，修复并复测，记录结果，再仅暂存相关文件并创建本地 Git 提交。默认不 push。真实环境文件、密钥、数据库、依赖目录和构建产物不入库。容器、发布与LF换行Bash运维脚本已交付，服务器内部、备份回滚、公网健康与浏览器验收已通过；真实LLM配置已写入，但服务商返回client_not_allowed，成功联调待开通调用权限，见[第9步记录](docs/reviews/step-09.md)。
+
+LLM协议可通过LLM_API_STYLE选择chat_completions（默认）或responses；Responses使用/v1/responses，基础地址仍写到/v1。当前使用gpt-6.1-sol与responses，密钥只保存在忽略的环境文件；服务商目前仅允许指定编程客户端，尚不支持本应用直连。

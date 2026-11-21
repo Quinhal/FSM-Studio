@@ -88,20 +88,27 @@ class AgentService:
         max_tokens: int,
         json_output: bool,
     ) -> Completion:
+        responses_api = getattr(self.settings, "llm_api_style", "chat_completions") == "responses"
         body = {
             "model": self.settings.llm_model,
-            "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
             "stream": False,
         }
+        body["input" if responses_api else "messages"] = messages
+        body["max_output_tokens" if responses_api else "max_tokens"] = max_tokens
+        if responses_api:
+            body["store"] = False
         if json_output:
-            body["response_format"] = {"type": "json_object"}
+            if responses_api:
+                body["text"] = {"format": {"type": "json_object"}}
+            else:
+                body["response_format"] = {"type": "json_object"}
         try:
             async with asyncio.timeout(timeout):
                 async with self._client.stream(
                     "POST",
-                    self.settings.llm_base_url.rstrip("/") + "/chat/completions",
+                    self.settings.llm_base_url.rstrip("/")
+                    + ("/responses" if responses_api else "/chat/completions"),
                     headers={"Authorization": f"Bearer {self.settings.llm_api_key}"},
                     json=body,
                     timeout=timeout,
@@ -122,11 +129,28 @@ class AgentService:
 
         try:
             payload = json.loads(content)
-            choice = payload["choices"][0]
-            text = choice["message"]["content"]
+            if responses_api:
+                text = "".join(
+                    part["text"]
+                    for item in payload["output"]
+                    if item.get("type") == "message" and item.get("role") == "assistant"
+                    for part in item["content"]
+                    if part.get("type") == "output_text"
+                )
+                complete = payload["status"] == "completed"
+            else:
+                choice = payload["choices"][0]
+                text = choice["message"]["content"]
+                complete = choice.get("finish_reason") == "stop"
             if not isinstance(text, str) or not text.strip():
                 raise ValueError("missing assistant content")
             usage = payload.get("usage", {})
+            if responses_api and isinstance(usage, dict):
+                usage = {
+                    "prompt_tokens": usage.get("input_tokens"),
+                    "completion_tokens": usage.get("output_tokens"),
+                    "total_tokens": usage.get("total_tokens"),
+                }
             usage = {
                 key: usage[key]
                 for key in ("prompt_tokens", "completion_tokens", "total_tokens")
@@ -134,8 +158,8 @@ class AgentService:
             }
             for key, count in usage.items():
                 self.usage_totals[key] = self.usage_totals.get(key, 0) + count
-            return Completion(text, choice.get("finish_reason") == "stop", usage)
-        except (ValueError, TypeError, KeyError, IndexError, RecursionError):
+            return Completion(text, complete, usage)
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
             raise AppError(502, "llm_invalid_response", "大模型响应格式无效。") from None
 
     async def _model(

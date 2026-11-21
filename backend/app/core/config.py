@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -22,6 +23,7 @@ class Settings(BaseModel):
     llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = Field(default="", repr=False)
     llm_model: str = ""
+    llm_api_style: Literal["chat_completions", "responses"] = "chat_completions"
     llm_concurrency: int = Field(default=5, ge=1, le=5)
     review_concurrency: int = Field(default=2, ge=1, le=2)
     llm_queue_timeout: float = Field(default=5, gt=0, le=5)

@@ -24,6 +24,7 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_STYLE: ${LLM_API_STYLE:-chat_completions}
     volumes:
       - fsm_data:/data
     tmpfs:
