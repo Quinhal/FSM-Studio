@@ -2,7 +2,7 @@
 
 自然语言 / 简短控制代码 → DFA 建模 → 人工确认 → 确定性推演与真实轨迹复盘。
 
-当前**第 1–5 步已完成本地验收，第 6 步已完成服务器镜像与隔离容器验收**：工程骨架、FSM 静态校验、会话、模型版本与确认、SQLite、确定性推演/Undo、三个 Agent 的 OpenAI 兼容调用、完整前端工作台与状态图，以及真实浏览器端到端联调套件。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
+当前**第 1–5 步已完成本地验收，第 6–7 步容器和压缩发布已验收，第 8 步服务器发布、恢复演练与公网8080浏览器验收已通过；真实LLM仍待凭据验证**：工程骨架、FSM 静态校验、会话、模型版本与确认、SQLite、确定性推演/Undo、三个 Agent 的 OpenAI 兼容调用、完整前端工作台与状态图，以及真实浏览器端到端联调套件。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
 
 ## 环境
 
@@ -251,6 +251,57 @@ docker build "${args[@]}" --target web-prebuilt -t fsm-web:20261121-01 .
 
 生产使用独立`.env.prod`，本地不公开真实值。HTTP演示设`COOKIE_SECURE=false`，Web映射8080且API无宿主机端口；HTTPS必须设true并在`ALLOWED_ORIGINS`列精确公网origin，上层TLS代理负责证书。Nginx读取期限90s，禁用上游自动重放，JSON复盘无SSE。公网IP HTTP只用于非敏感演示与临时共享口令。
 
+## 发布与运维
+
+本轮应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261121-03`，HTTP演示配置。2026-11-21安全组放行后，公网首页与`/api/health`均200，直接公网浏览器2项通过；报告使用public模式，见[第8步验收记录](docs/reviews/step-08.md)。生产口令与会话密钥随机生成，保存在本地`.env.prod`及每个服务器发布目录的`.env.prod`（0600），不在README或Git输出。SSH密码来自用户指定的外部`password`文件，不上传服务器、不复用作应用口令。
+
+镜像在服务器验证后执行`docker save --output /opt/fsm/builds/fsm-<tag>.tar fsm-api:<tag> fsm-web:<tag>`，SFTP下载到`.artifacts`，本地只压缩：
+
+```powershell
+pwsh -NoProfile -File scripts/Compress-Release.ps1 -TarPath .artifacts/fsm-<tag>.tar
+```
+
+生成`.tar.gz`和`.sha256`，全部流释放、hash成功后删除中间tar。服务器重新上传后`docker load --input <archive.tar.gz>`并核对镜像ID、架构。自动上传入口拒绝覆盖远程同名tag：
+
+```powershell
+. ./scripts/Enter-Dev.ps1
+pwsh -NoProfile -File deploy/Upload.ps1 `
+  -Server root@120.55.181.240 `
+  -PasswordFile E:/school/PythonProject/Test/password `
+  -KnownHosts .cache/ssh/known_hosts `
+  -Tag 20261121-03 -TimeoutSeconds 900
+```
+
+命令示例中的已发布tag不能重复使用；新发布需新tag、对应镜像归档及`.env.prod`镜像标签。上传工具固定SSH主机指纹，未知/变更指纹拒绝连接，不自动跳过校验。仅上传Compose、生产env、归档及7个运维文件；新目录0700、env0600、运维脚本0644。连接/输出脱敏，失败保留发布证据，不重发状态修改。网络不可用且paramiko5.1.0已缓存时可在当前进程设`UV_OFFLINE=1`，不修改全局配置。
+
+服务器固定`/opt/fsm/releases/<tag>`、项目`fsm`、卷`fsm_data`；成功后原子更新`/opt/fsm/current`。部署前停Web/API并备份，候选API先启动通过再开放Web。首版只自动处理相同SQLite schema，跨schema需另行迁移方案。失败按旧发布原始配置恢复，不删除卷或覆盖原发布目录。
+
+```bash
+bash /opt/fsm/current/deploy/verify.sh --release "$(readlink -f /opt/fsm/current)"
+bash /opt/fsm/current/deploy/backup.sh --release "$(readlink -f /opt/fsm/current)"
+bash /opt/fsm/current/deploy/rollback.sh --tag PREVIOUS_TAG
+# 显式时间点恢复：先停写、保存当前应急快照，再替换活动库。
+bash /opt/fsm/current/deploy/rollback.sh --tag PREVIOUS_TAG --restore /opt/fsm/backups/VERIFIED_BACKUP.sqlite3
+```
+
+备份用SQLite backup API，包含WAL已提交数据，校验integrity/foreign_keys/schema及SHA；备份目录0700、文件0600。工具容器128MiB、UID10001、无网络。`--restore`会回到指定时间点，之后写入保留于应急快照，不会自动出现在活动库；恢复时先校验临时库、checkpoint旧库并清旧WAL，再同卷原子替换。所有写运维使用flock；从不`down -v`。Linux仅需Bash、Docker Compose、coreutils、flock，无需PowerShell/Python/jq主机安装。
+
+部署浏览器验收只保留list/JSON报告，关闭trace、video和HTML reporter。HTML会记录成功输入步骤的参数，因此不用它保存真实口令验收；截图仅在登录后生成。报告与截图留在忽略目录，提交前检查凭据：
+
+```powershell
+. ./scripts/Enter-Dev.ps1
+$env:FSM_PUBLIC_URL='http://120.55.181.240:8080'
+$env:FSM_DEPLOY_ACCESS_MODE='public'
+$env:FSM_DEPLOY_ENV_FILE=Join-Path $PWD '.env.prod'
+$env:FSM_E2E_BROWSER_CHANNEL='chrome'
+$env:FSM_DEPLOY_EXPECT_NO_LLM='true' # 仅未配置LLM时的负例；不是AI成功验收
+$env:FSM_DEPLOY_ARTIFACT_DIR=Join-Path $PWD '.artifacts/deployment-browser/NEW_RUN'
+New-Item -ItemType Directory $env:FSM_DEPLOY_ARTIFACT_DIR | Out-Null
+node frontend/node_modules/playwright/cli.js test --config frontend/playwright.deploy.config.ts
+```
+
+若用SSH隧道诊断，改为本机转发origin并设`FSM_DEPLOY_ACCESS_MODE=ssh-tunnel`，报告会明确访问边界。真实LLM需要另配置`LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`并验证建模、修订、复盘；未提供时三案例和确定性推演仍可用。
+
 ## 项目结构与阶段提交
 
 ```text
@@ -265,4 +316,4 @@ fsm-agent/
   实施计划.md           唯一维护源，父目录保留同步交付副本
 ```
 
-每阶段先验证，执行独立 Review，修复并复测，记录结果，再仅暂存相关文件并创建本地 Git 提交。默认不 push。真实环境文件、密钥、数据库、依赖目录和构建产物不入库。容器配置与远程隔离验收已完成；Linux发布脚本将在后续阶段使用LF换行的Bash，上线验收尚未完成。
+每阶段先验证，执行独立 Review，修复并复测，记录结果，再仅暂存相关文件并创建本地 Git 提交。默认不 push。真实环境文件、密钥、数据库、依赖目录和构建产物不入库。容器、发布与LF换行Bash运维脚本已交付，服务器内部、备份回滚、公网健康与浏览器验收已通过；真实LLM成功联调仍待凭据，不宣称全部AI功能验收完成。
