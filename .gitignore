@@ -1,0 +1,44 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+
+# JavaScript / build outputs
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Workspace scratch and runtime data
+.tmp/
+.cache/
+.artifacts/
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+playwright-report/
+test-results/
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
