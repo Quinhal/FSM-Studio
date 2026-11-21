@@ -2,7 +2,7 @@
 
 自然语言 / 简短控制代码 → DFA 建模 → 人工确认 → 确定性推演与真实轨迹复盘。
 
-当前已实现**第 1–4 步**：工程骨架、FSM 静态校验、会话、模型版本与确认、SQLite、确定性推演/Undo、三个 Agent 的 OpenAI 兼容调用，以及完整前端工作台与状态图。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
+当前已实现**第 1–5 步**：工程骨架、FSM 静态校验、会话、模型版本与确认、SQLite、确定性推演/Undo、三个 Agent 的 OpenAI 兼容调用、完整前端工作台与状态图，以及真实浏览器端到端联调套件。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
 
 ## 环境
 
@@ -64,7 +64,46 @@ Invoke-RestMethod http://127.0.0.1:5173/api/health
 6. 复盘为异步JSON，显示加载和可重试错误；推演改变后清除旧复盘并丢弃迟到结果。复盘文本安全渲染，不执行HTML。旧复盘请求未结束前不重复发送。
 7. 刷新时先验证会话，再从后端恢复保存的模型/轨迹；本地仅保存两个ID，不存口令、模型正文或日志。历史推演使用绑定的旧模型快照，返回最新版本后才能修订。会话过期返回登录页。
 
-第4步已验证桌面与375px窄屏基本流程、键盘焦点、文本规则及真实案例推演；自然语言/代码建模、部分/全部澄清与复盘内容的前端流程使用模拟API组件测试。真实LLM和完整Playwright端到端套件留在后续联调阶段，详见`docs/reviews/step-04.md`。
+第4步完成桌面与375px窄屏基本流程、键盘焦点、文本规则及真实案例推演。第5步增加生产前端构建、真实FastAPI/SQLite及本地OpenAI兼容服务的Playwright联调，覆盖自然语言/代码透传、修订确认、复盘及故障恢复。真实外部LLM兼容性和建模语义质量仍待凭据验证，详见`docs/reviews/step-05.md`。
+
+## 端到端验收
+
+首次安装依赖后下载与锁文件匹配的 Chromium；全部下载与临时配置保存在工作区：
+
+```powershell
+. ./scripts/Enter-Dev.ps1
+npm --prefix frontend run test:e2e:install
+npm --prefix frontend run test:e2e
+```
+
+若浏览器下载网络不可用，可显式使用已经安装的 Chrome 或 Edge；不读取个人浏览器配置，不修改系统信任：
+
+```powershell
+. ./scripts/Enter-Dev.ps1
+$env:FSM_E2E_BROWSER_CHANNEL = 'chrome' # 或 msedge；不设置则使用锁定版本的 Chromium
+npm --prefix frontend run test:e2e
+Remove-Item Env:FSM_E2E_BROWSER_CHANNEL
+```
+
+本轮实测使用Chrome 158.0.8127.37、Playwright 1.65.1；Chromium下载因网络中断未完成。Playwright项目名`chromium`表示引擎类别，报告的`browser`注解记录实际浏览器版本。遇到受限环境禁止创建测试子进程（`spawn EPERM`）时，需要允许本轮测试进程启动；无需更改应用代码。
+
+入口`scripts/Test-E2E.ps1`自动同步锁定Python依赖、类型检查和构建生产前端，生成一天有效的本机证书，启动隔离服务，等待健康检查，然后串行运行10个场景（不自动重试）。它不复用已有开发服务器，默认占用以下loopback端口，端口占用时直接停止：
+
+| 环境变量 | 默认端口 | 用途 |
+| --- | --- | --- |
+| `FSM_E2E_HTTP_PORT` | 18765 | HTTP前端与同源API代理 |
+| `FSM_E2E_HTTPS_PORT` | 18766 | HTTPS前端与同源API代理 |
+| `FSM_E2E_API_PORT` | 18767 | HTTP会话API |
+| `FSM_E2E_PROVIDER_PORT` | 18768 | 可控OpenAI兼容测试服务 |
+| `FSM_E2E_SECURE_API_PORT` | 18769 | Secure Cookie API |
+
+可在当前终端覆盖端口，所有端口必须不同且在1024–65535之间。API和provider仅供本机验收；fixture完全显式配置，不读取用户`.env`、真实模型密钥或开发数据库。HTTP、HTTPS分别使用独立SQLite；固定测试口令和dummy key仅用于隔离环境。测试专用控制接口只存在于`backend/tests/`，生产应用不导入它们。
+
+用例覆盖三个经典案例、自然语言/伪代码输入、部分/全部澄清、确认门禁、前进/Undo/非法事件、分支复盘、刷新恢复、静态自愈/二次失败/拒绝输入、真实上游超时、Warning、CAS冲突、服务端撤销会话、迟到复盘丢弃和HTTP/HTTPS Cookie。React Flow当前节点与每条有效轨迹均核对真实API响应；复盘请求快照与后端轨迹逐字段比较。浏览器请求不拦截、不替换应用API，检查构建JS/浏览器请求和存储中没有上游密钥。HTTPS只在一次性测试上下文接受临时证书，健康检查则仅信任该证书并校验主机名。
+
+每轮输出独立目录：`.artifacts/e2e/<run>/report/index.html`、`results.json`、截图、失败trace、服务日志及构建产物；临时证书和两份SQLite在`.tmp/e2e/<run>`。这些文件均忽略，不提交Git。成功或失败后脚本关闭自己启动的进程树，保留证据，不停止现有服务。选择性重跑可用`npm --prefix frontend run test:e2e -- --grep HTTPS`，仍创建全新的隔离环境。
+
+测试provider提供确定性模型与故障场景，用于验证接口协议、真实网络调用和应用协同；它不证明外部模型对任意自然语言/代码的语义正确性。测试专用超时为A1/2单次0.6秒、总2秒，A3单次5秒、总6秒；生产预算保持30/25/20秒和75/65/25秒。迟到复盘通过显式gate释放控制时序，不依赖固定等待。当前代理是测试用Node服务；Nginx、Docker资源限制及2C2G服务器验收属于第6–8步。
 
 ## 验证
 
