@@ -1,0 +1,5 @@
+【输入类型】：{{input_type}}
+【用户输入内容】：
+{{user_input}}
+
+请严格按照 System Prompt 中的 JSON Schema 输出状态机定义与歧义诊断结果。

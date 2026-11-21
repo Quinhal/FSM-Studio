@@ -1,0 +1,7 @@
+【当前状态机 JSON】：
+{{current_fsm_json}}
+
+【用户的歧义确认与补充意见】：
+{{user_clarifications}}
+
+请输出修订后的完整状态机 JSON。

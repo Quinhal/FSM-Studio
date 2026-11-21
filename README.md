@@ -2,13 +2,13 @@
 
 自然语言 / 简短控制代码 → DFA 建模 → 人工确认 → 确定性推演与真实轨迹复盘。
 
-当前已实现**第 1 步工程骨架与第 2 步 FSM 数据模型、静态校验**：FastAPI 健康检查、React 开发页、Vite API 代理、统一 FSM 数据契约及带错误/Warning 的校验器。业务接口、人工确认状态与持久化从第 3 步开始实现。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
+当前已实现**第 1–3 步后端能力**：工程骨架、FSM 静态校验、会话、模型版本与确认、SQLite、确定性推演/Undo，以及三个 Agent 的 OpenAI 兼容调用。前端仍为健康检查页，业务页面在第 4 步实现。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
 
 ## 环境
 
 - 本地 PowerShell 7、Git、`uv`、Python 3.12、Node.js 24、npm 12。
 - Python 使用项目 `.venv`；依赖锁文件为根目录 `uv.lock` 和 `frontend/package-lock.json`。
-- 不需要 LLM 密钥、数据库或 Docker 即可验证本阶段。
+- 自动测试使用临时 SQLite 和模拟 LLM，不需要真实密钥或 Docker。开发启动自动初始化 SQLite 和三个待确认案例。
 
 以下命令在 `E:\school\PythonProject\Test\fsm-agent` 执行。每个新终端先加载环境脚本，将缓存、临时文件和测试输出定向到工作区内；脚本只影响当前进程，不修改全局配置。
 
@@ -27,8 +27,14 @@ npm --prefix frontend ci
 
 ```powershell
 . ./scripts/Enter-Dev.ps1
-uv run --locked uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend
+Copy-Item .env.example .env # 仅首次执行；已有配置不要覆盖
+# 编辑 .env，填入 SHARED_PASSWORD（8–256字）及 SESSION_SECRET（至少32字）。
+# 可用以下命令生成随机会话密钥，再写入本地 .env：
+[Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+uv run --locked uvicorn backend.app.main:app --env-file .env --host 127.0.0.1 --port 8000 --reload --reload-dir backend
 ```
+
+`.env` 由 Uvicorn `--env-file` 加载；生产单独维护 `.env.prod`，不要提交任何真实配置。未配置共享口令/会话密钥时健康接口仍可用，业务接口返回 `503 auth_not_configured`。本地 HTTP 使用 `COOKIE_SECURE=false`；HTTPS 必须设为 `true`（代码默认），并将公网 origin 加入 `ALLOWED_ORIGINS`。会话默认 12 小时，仅存 HMAC 后的随机 token，退出会撤销；共享口令模式下所有已登录访问者共享模型和轨迹，不是多租户隔离。
 
 前端终端：
 
@@ -44,7 +50,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/health
 Invoke-RestMethod http://127.0.0.1:5173/api/health
 ```
 
-两次均应返回 `{"status":"ok","service":"fsm-api"}`。健康检查表示 API 进程可响应；尚不表示数据库或模型服务已配置。前端显示检查中、可连接或失败反馈，可在后端恢复后手动重试。
+两次均应返回 `{"status":"ok","service":"fsm-api"}`。健康检查表示 API 进程可响应，不探测外部 LLM。前端显示检查中、可连接或失败反馈，可在后端恢复后手动重试。
 
 ## 验证
 
@@ -102,8 +108,52 @@ uv run --locked pytest backend/tests/test_fsm_validation.py -q
 - 标签硬边界为 1–16 字且不能全为空白，状态描述最多 40 字；ID 完整匹配 `[a-z0-9_]+`。中文标签、标签 2–8 字、描述 15 字、场景名 12 字属于 Prompt 风格，未额外作为硬限制。
 - 所有契约字段必填、类型严格、未知字段拒绝；状态、事件、歧义 ID 各自在集合内唯一。有效模型必须有唯一初始标记且与 `initial_state` 一致。
 - 悬空引用、重复 `(source,event)`（含同目标重复边）、非初始且无有效入边状态均阻断。存在这些错误时不继续生成可能误导的可达性提示；图结构通过后，有入边但从初始状态不可达的状态产生 Warning，仍可进入人工确认。
-- 允许空事件列表、部分转移表、终态出边、自环及循环；未知事件的运行时 `REJECTED` 行为留在后续推演阶段。
+- 允许空事件列表、部分转移表、终态出边、自环及循环；未知事件由后端推演接口记录为 `REJECTED` 并保持状态。
 - `condition_note` 只是文本说明，不执行代码、变量、计数器或条件表达式。三次失败锁定案例验证显式离散状态；静态校验无法证明模型是否完整表达了任意自然语言原文的计数语义，仍需人工确认。
+
+## 后端 API 与手动验收
+
+所有修改请求使用 `Content-Type: application/json`，退出也传 `{}`；除 health/login/logout 外均要求会话。请求错误统一为 `{"error":{"code":"...","message":"...","details":...}}`，不回显口令或上游错误正文。完整请求字段可查看 `/docs`。
+
+| 方法与路径 | 请求/查询字段 |
+| --- | --- |
+| `POST /api/auth/login` | `password` |
+| `POST /api/auth/logout`、`GET /api/auth/me` | 退出传 `{}`；查询恢复会话 |
+| `POST /api/fsm/models` | `user_input`、`input_type`（`natural_language` 或 `code`） |
+| `GET /api/fsm/models` | `limit` 默认50、最大100；`offset` |
+| `GET /api/fsm/models/{id}` | `version_limit` 默认20、最大100；`version_offset`；返回 `version_total` |
+| `POST /api/fsm/models/{id}/clarifications` | `model_version_id`、`clarifications`；创建新的待确认版本 |
+| `POST /api/fsm/models/{id}/confirm` | `model_version_id`、`accept_defaults`；仍有歧义时必须明确接受默认假设 |
+| `POST /api/simulations` | 已确认的 `model_version_id` |
+| `POST /api/simulations/{trace_id}/steps` | `event_id`、`expected_version` |
+| `POST /api/simulations/{trace_id}/undo` | `expected_version` |
+| `GET /api/traces/{trace_id}` | 读取当前状态、版本及有效 `trace_logs` |
+| `POST /api/traces/{trace_id}/review` | `expected_version`；一次返回 `text`、`usage`、`trace_version` 等 JSON 字段 |
+
+不配置 LLM 也能用三个案例验收确认与推演。PowerShell 7 示例（服务启动后）：
+
+```powershell
+$base = 'http://127.0.0.1:8000'
+$session = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+$password = Read-Host '输入 .env 中的共享口令' -MaskInput
+Invoke-RestMethod "$base/api/auth/login" -Method Post -WebSession $session -ContentType application/json -Body (@{password=$password} | ConvertTo-Json)
+Invoke-RestMethod "$base/api/auth/me" -WebSession $session
+$models = Invoke-RestMethod "$base/api/fsm/models" -WebSession $session
+$model = $models.items | Where-Object seed_key -EQ 'traffic_light'
+Invoke-RestMethod "$base/api/fsm/models/$($model.id)/confirm" -Method Post -WebSession $session -ContentType application/json -Body (@{model_version_id=$model.latest_version_id;accept_defaults=$true} | ConvertTo-Json)
+$trace = Invoke-RestMethod "$base/api/simulations" -Method Post -WebSession $session -ContentType application/json -Body (@{model_version_id=$model.latest_version_id} | ConvertTo-Json)
+$trace = Invoke-RestMethod "$base/api/simulations/$($trace.trace_id)/steps" -Method Post -WebSession $session -ContentType application/json -Body (@{event_id='timer_tick';expected_version=$trace.version} | ConvertTo-Json)
+# 此时 current_state=green，version=1。
+$trace = Invoke-RestMethod "$base/api/simulations/$($trace.trace_id)/undo" -Method Post -WebSession $session -ContentType application/json -Body (@{expected_version=$trace.version} | ConvertTo-Json)
+# 此时回到 red，version=2；版本始终递增，Undo也需要最新版本。
+Invoke-RestMethod "$base/api/traces/$($trace.trace_id)" -WebSession $session
+```
+
+过期 `expected_version` 返回409，应重新读取，不盲目重试；未知事件会记录 `REJECTED` 并保持状态，Undo可以撤销该尝试。撤销节点保留审计历史，之后前进形成分支。后端只返回当前有效路径，前端不能提交替代状态或日志。修订不改旧版本/轨迹；确认只接受明确的最新版本。复盘过程中若路径改变，响应仍携带原 `trace_version`，前端必须丢弃迟到复盘。
+
+配置 `LLM_BASE_URL`（包含 `/v1` 的兼容基础地址）、`LLM_API_KEY`、`LLM_MODEL` 后可调用建模/修订/复盘；缺配置返回503。A1/A2共享5个名额、排队最多5秒，单次调用30/25秒，总处理预算75/65秒；校验失败最多一次修复，修复期间保留名额，HTTP传输不自动重试。预算包含请求开始、会话检查、排队、调用、校验与提交前检查；SQLite一旦进入不可中断的commit，会等待实际提交结果后返回，可能短暂超出预算，避免504后静默落库。A3独立2并发、单次20秒、总预算25秒，非SSE；只有显式请求复盘才调用。Token按提供商返回值统计，缺失usage不猜测；A1/2累计计数为进程内数据，A3响应附本次usage。
+
+SQLite使用WAL、外键、短事务及最长1秒busy等待；迁移版本由`PRAGMA user_version`管理，发现更高版本拒绝降级。三个案例通过同一静态校验，按seed_key幂等插入，不覆盖修订。请求体上限64KiB、接收超时10秒，持久化模型上限64KiB；每轨迹最多500次事件尝试，另限制所有审计节点累计1MiB（UTF-8 source/event/target加每节点256字节预算），Undo不释放预算。达到上限返回409，可继续读取/撤销或创建新推演。模型及历史版本均分页，防止单次响应随历史无限增长。
 
 ## 项目结构与阶段提交
 
