@@ -1,0 +1,44 @@
+:root {
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  color: #f8fafc;
+  background: #0f172a;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  line-height: 1.65;
+  --muted: #b4c0d2;
+  --accent: #86efac;
+  --border: #475569;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button { font: inherit; }
+.workspace { width: min(100% - 48px, 900px); margin: 0 auto; padding: 36px 0; }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 650; }
+.brand-mark { display: grid; place-items: center; width: 32px; height: 32px; color: #0f172a; background: var(--accent); border-radius: 8px; }
+.stage { margin-left: auto; color: var(--muted); font-size: 14px; }
+.intro { padding: 72px 0 32px; }
+.eyebrow { color: var(--accent); font-size: 14px; letter-spacing: 0.12em; }
+h1 { margin: 12px 0 24px; font-size: clamp(28px, 5vw, 48px); line-height: 1.4; font-weight: 650; }
+.description { max-width: 600px; color: var(--muted); margin: 0; }
+.connection-card { padding: 28px; border: 1px solid var(--border); border-radius: 16px; background: #1b2336; }
+.card-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+h2 { margin: 0; font-size: 18px; }
+code { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+.connection-state { margin-top: 24px; display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.loading { color: #e2e8f0; }
+.ready { color: var(--accent); }
+.error { color: #fda4af; }
+.connection-detail { color: var(--muted); min-height: 27px; overflow-wrap: anywhere; }
+button { min-height: 44px; padding: 10px 18px; border: 1px solid var(--accent); border-radius: 8px; color: #0f172a; background: var(--accent); font-weight: 650; cursor: pointer; transition: background-color 160ms ease; }
+button:hover:not(:disabled) { background: #bbf7d0; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+button:disabled { cursor: wait; color: var(--muted); background: #273449; border-color: var(--border); }
+footer { margin-top: 28px; color: var(--muted); font-size: 14px; }
+@media (max-width: 480px) {
+  .workspace { width: calc(100% - 32px); padding-top: 24px; }
+  .intro { padding-top: 48px; }
+  .connection-card { padding: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
