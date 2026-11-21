@@ -1,0 +1,42 @@
+# Allow only declared build inputs; credentials, runtime data and test fixtures
+# are never sent to the builder, including nested environment files.
+**
+!Dockerfile
+!Dockerfile.remote
+!.dockerignore
+!pyproject.toml
+!uv.lock
+!backend/
+!backend/__init__.py
+!backend/app/
+!backend/app/**
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/
+!frontend/src/**
+!deploy/
+!deploy/nginx.conf
+
+# Explicit native-build handoff only; all other .artifacts stay excluded.
+!.artifacts/
+!.artifacts/release-inputs/
+!.artifacts/release-inputs/requirements.txt
+!.artifacts/release-inputs/wheels/
+!.artifacts/release-inputs/wheels/*.whl
+!.artifacts/release-inputs/web/
+!.artifacts/release-inputs/web/**
+
+frontend/src/**/*.test.*
+frontend/src/test/**
+**/.env
+**/.env.*
+**/__pycache__/**
+**/*.pyc
+**/*.pem
+**/*.key
+**/*.sqlite*
+**/*.db*

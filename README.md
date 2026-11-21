@@ -2,7 +2,7 @@
 
 自然语言 / 简短控制代码 → DFA 建模 → 人工确认 → 确定性推演与真实轨迹复盘。
 
-当前已实现**第 1–5 步**：工程骨架、FSM 静态校验、会话、模型版本与确认、SQLite、确定性推演/Undo、三个 Agent 的 OpenAI 兼容调用、完整前端工作台与状态图，以及真实浏览器端到端联调套件。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
+当前**第 1–5 步已完成本地验收，第 6 步已完成服务器镜像与隔离容器验收**：工程骨架、FSM 静态校验、会话、模型版本与确认、SQLite、确定性推演/Undo、三个 Agent 的 OpenAI 兼容调用、完整前端工作台与状态图，以及真实浏览器端到端联调套件。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
 
 ## 环境
 
@@ -208,6 +208,49 @@ Invoke-RestMethod "$base/api/traces/$($trace.trace_id)" -WebSession $session
 
 SQLite使用WAL、外键、短事务及最长1秒busy等待；迁移版本由`PRAGMA user_version`管理，发现更高版本拒绝降级。三个案例通过同一静态校验，按seed_key幂等插入，不覆盖修订。请求体上限64KiB、接收超时10秒，持久化模型上限64KiB；每轨迹最多500次事件尝试，另限制所有审计节点累计1MiB（UTF-8 source/event/target加每节点256字节预算），Undo不释放预算。达到上限返回409，可继续读取/撤销或创建新推演。模型及历史版本均分页，防止单次响应随历史无限增长。
 
+## Docker 与实际服务器内存
+
+本轮遵守最新授权：**本地不运行Docker**。本地原生Node构建前端、下载Linux二进制wheel并保留锁定哈希；服务器仅用`Dockerfile.remote`串行离线封装镜像，不编译前端、不编译Python源码依赖。原`Dockerfile`与`Build-Release.ps1`／`Test-Containers.ps1`保留为其他环境备用，本轮不执行这些本地Docker入口。
+
+目标`120.55.181.240`重置后为Alibaba Cloud Linux4.0.7、x86_64、2核、系统可见1670MiB。通过发行版签名仓库安装Docker24.0.9及Compose2.26.1，未开放Docker远程API。构建串行限制512MiB/1.5CPU、无额外swap、`--network none`；运行API640MiB/1.5CPU，Web128MiB/0.5CPU，合计768MiB，为宿主机与Docker留约902MiB。单Uvicorn/Nginx worker，非root UID10001、只读根、每服务16MiB tmpfs、日志3×10MiB，SQLite固定`fsm_data:/data`。
+
+本地原生准备（缓存与产物都在工作区；网络配置按当前进程设置，不改全局）：
+
+```powershell
+. ./scripts/Enter-Dev.ps1
+# 若环境设置PIP_NO_INDEX=true，下载依赖时在当前进程取消该限制。
+$env:PIP_NO_INDEX = 'false'
+pwsh -NoProfile -File scripts/Prepare-RemoteRelease.ps1
+uv run --locked python scripts/Pack-RemoteContext.py
+```
+
+准备脚本拒绝覆盖`.artifacts/release-inputs`；失败保留本轮产物，确认路径后改名归档再重试。`Pack-RemoteContext.py`复核清单哈希，仅包含应用源码、离线wheel、构建前端及运维文件，不包含`.env.prod`或凭据。
+
+本轮服务器无法直连Docker Hub且镜像加速下载不完整，因此本地仅通过HTTPS读取官方Registry文件（没有Docker）：
+
+```powershell
+uv run --locked python scripts/Resolve-BaseImages.py --output .artifacts/base-images-official.json
+uv run --locked python scripts/Fetch-BaseImages.py
+```
+
+该传输工具逐项检查官方manifest/config/layer SHA-256以及解压层`rootfs.diff_ids`，不解包层内路径；上传归档后**只在服务器**`docker load`，核对image ID。基础镜像证据与传输归档在`.artifacts/base-images`，应用发布归档另用.NET GZipStream。
+
+上传白名单构建目录后在服务器Bash执行（已加载并验证`fsm-base-python:verified`、`fsm-base-nginx:verified`）：
+
+```bash
+export DOCKER_BUILDKIT=0
+args=(--memory=512m --memory-swap=512m --cpu-quota=150000 --cpu-period=100000
+      --network=none -f Dockerfile.remote
+      --build-arg PYTHON_IMAGE=fsm-base-python:verified
+      --build-arg NGINX_IMAGE=fsm-base-nginx:verified)
+docker build "${args[@]}" --target api-offline -t fsm-api:20261121-01 .
+docker build "${args[@]}" --target web-prebuilt -t fsm-web:20261121-01 .
+```
+
+独立Dockerfile.remote仅含轻量Python安装与静态文件COPY，避免legacy builder顺序执行普通Dockerfile中的Node阶段。官方基础tag解析为不可变内容摘要并记录；实际Nginx配置检查、wget存在、镜像架构、同源API、非root卷写入和重启持久化已在服务器验证，见[第6步审查记录](docs/reviews/step-06.md)。legacy builder弃用提示保留；以后可迁移受限BuildKit，但不得回到服务器前端编译。
+
+生产使用独立`.env.prod`，本地不公开真实值。HTTP演示设`COOKIE_SECURE=false`，Web映射8080且API无宿主机端口；HTTPS必须设true并在`ALLOWED_ORIGINS`列精确公网origin，上层TLS代理负责证书。Nginx读取期限90s，禁用上游自动重放，JSON复盘无SSE。公网IP HTTP只用于非敏感演示与临时共享口令。
+
 ## 项目结构与阶段提交
 
 ```text
@@ -222,4 +265,4 @@ fsm-agent/
   实施计划.md           唯一维护源，父目录保留同步交付副本
 ```
 
-每阶段先验证，执行独立 Review，修复并复测，记录结果，再仅暂存相关文件并创建本地 Git 提交。默认不 push。真实环境文件、密钥、数据库、依赖目录和构建产物不入库。Linux 部署将在后续阶段使用 LF 换行的 Bash 脚本，本阶段尚无容器或上线交付。
+每阶段先验证，执行独立 Review，修复并复测，记录结果，再仅暂存相关文件并创建本地 Git 提交。默认不 push。真实环境文件、密钥、数据库、依赖目录和构建产物不入库。容器配置与远程隔离验收已完成；Linux发布脚本将在后续阶段使用LF换行的Bash，上线验收尚未完成。

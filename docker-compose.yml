@@ -1,0 +1,83 @@
+name: fsm
+
+services:
+  api:
+    image: ${APP_IMAGE_API:?Set APP_IMAGE_API to the built API image tag}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 640m
+    cpus: 1.5
+    pids_limit: 128
+    stop_grace_period: 100s
+    environment:
+      DATABASE_PATH: /data/fsm.sqlite3
+      SHARED_PASSWORD: ${SHARED_PASSWORD:?Set an 8-256 character shared password}
+      SESSION_SECRET: ${SESSION_SECRET:?Set a session secret of at least 32 characters}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-43200}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      MAX_TRACE_STEPS: ${MAX_TRACE_STEPS:-500}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    volumes:
+      - fsm_data:/data
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    expose: ["8000"]
+    networks: [application]
+    healthcheck:
+      test: [CMD, python, -c, "import json,urllib.request; r=urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3); assert r.status == 200 and json.load(r)['status'] == 'ok'"]
+      interval: 20s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web:
+    image: ${APP_IMAGE_WEB:?Set APP_IMAGE_WEB to the built Web image tag}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    stop_grace_period: 15s
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${HTTP_BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-8080}:8080"
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    networks: [application]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/healthz"]
+      interval: 20s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  fsm_data:
+    name: fsm_data
+
+networks:
+  application:
+    driver: bridge
