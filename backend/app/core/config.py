@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -23,16 +23,52 @@ class Settings(BaseModel):
     llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = Field(default="", repr=False)
     llm_model: str = ""
-    llm_api_style: Literal["chat_completions", "responses"] = "chat_completions"
+    llm_api_style: Literal["chat_completions", "responses", "codex_cli"] = "chat_completions"
+    codex_executable: str = "/usr/local/bin/codex"
+    codex_temp_root: Path = PROJECT_ROOT / ".tmp" / "codex"
+    codex_queue_limit: int = Field(default=3, ge=0, le=5)
     llm_concurrency: int = Field(default=5, ge=1, le=5)
     review_concurrency: int = Field(default=2, ge=1, le=2)
     llm_queue_timeout: float = Field(default=5, gt=0, le=5)
-    agent1_timeout: float = Field(default=30, gt=0, le=30)
-    agent2_timeout: float = Field(default=25, gt=0, le=25)
-    agent3_timeout: float = Field(default=20, gt=0, le=20)
-    agent1_total_timeout: float = Field(default=75, gt=0, le=75)
-    agent2_total_timeout: float = Field(default=65, gt=0, le=65)
-    agent3_total_timeout: float = Field(default=25, gt=0, le=25)
+    agent1_timeout: float = Field(default=30, gt=0, le=90)
+    agent2_timeout: float = Field(default=25, gt=0, le=90)
+    agent3_timeout: float = Field(default=20, gt=0, le=60)
+    agent1_total_timeout: float = Field(default=75, gt=0, le=195)
+    agent2_total_timeout: float = Field(default=65, gt=0, le=195)
+    agent3_total_timeout: float = Field(default=25, gt=0, le=70)
+
+    @model_validator(mode="before")
+    @classmethod
+    def cli_deadlines(cls, values):
+        # Real CLI inference includes session startup and was measured at 57s
+        # for a valid small FSM. Keep finite, style-specific budgets; callers
+        # can explicitly choose smaller values for tests or faster providers.
+        if isinstance(values, dict) and values.get("llm_api_style") == "codex_cli":
+            return {
+                "agent1_timeout": 90,
+                "agent2_timeout": 90,
+                "agent3_timeout": 60,
+                "agent1_total_timeout": 195,
+                "agent2_total_timeout": 195,
+                "agent3_total_timeout": 70,
+                **values,
+            }
+        return values
+
+    @model_validator(mode="after")
+    def http_deadline_limits(self):
+        if self.llm_api_style != "codex_cli":
+            for name, maximum in (
+                ("agent1_timeout", 30),
+                ("agent2_timeout", 25),
+                ("agent3_timeout", 20),
+                ("agent1_total_timeout", 75),
+                ("agent2_total_timeout", 65),
+                ("agent3_total_timeout", 25),
+            ):
+                if getattr(self, name) > maximum:
+                    raise ValueError(f"{name} exceeds the HTTP transport limit {maximum}")
+        return self
 
     @field_validator("shared_password")
     @classmethod

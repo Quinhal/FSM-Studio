@@ -29,6 +29,8 @@
 !.artifacts/release-inputs/wheels/*.whl
 !.artifacts/release-inputs/web/
 !.artifacts/release-inputs/web/**
+!.artifacts/release-inputs/codex/
+!.artifacts/release-inputs/codex/codex
 
 frontend/src/**/*.test.*
 frontend/src/test/**

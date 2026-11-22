@@ -66,6 +66,8 @@ try {
     if (!$wheels.Count -or @($wheels | Where-Object Extension -NE '.whl').Count) {
         throw 'Wheelhouse must contain only binary wheel files.'
     }
+    uv run --locked python scripts/Prepare-CodexBinary.py
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned Codex executable preparation failed.' }
 
     $files = @(Get-ChildItem -LiteralPath $inputRoot -Recurse -File | Sort-Object FullName | ForEach-Object {
         if ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { throw 'Release files may not be links.' }

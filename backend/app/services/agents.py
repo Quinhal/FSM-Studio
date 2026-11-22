@@ -13,6 +13,7 @@ from backend.app.core.errors import AppError
 from backend.app.domain.fsm import validate_fsm
 from backend.app.prompts import MODEL_RULES, REVIEW_RULES, load_prompt, render_prompt
 from backend.app.schemas.fsm import FSMValidationResult
+from backend.app.services.codex_cli import CodexCli
 
 MAX_RESPONSE_BYTES = 256 * 1024
 
@@ -57,9 +58,16 @@ class AgentService:
         )
         self._model_slots = asyncio.Semaphore(settings.llm_concurrency)
         self._review_slots = asyncio.Semaphore(settings.review_concurrency)
+        self._codex = None
+        self._waiting = 0
+        if getattr(settings, "llm_api_style", "") == "codex_cli":
+            self._codex = CodexCli(settings)
+            self._model_slots = self._review_slots = asyncio.Semaphore(1)
         self.usage_totals: dict[str, int] = {}
 
     async def aclose(self) -> None:
+        if self._codex is not None:
+            await self._codex.aclose()
         if self._own_client:
             await self._client.aclose()
 
@@ -69,11 +77,20 @@ class AgentService:
 
     @asynccontextmanager
     async def _slot(self, pool: asyncio.Semaphore) -> AsyncIterator[None]:
+        if (
+            self._codex is not None
+            and pool.locked()
+            and self._waiting >= self.settings.codex_queue_limit
+        ):
+            raise AppError(503, "llm_busy", "Codex 请求队列已满，请稍后重试。")
+        self._waiting += 1
         try:
             async with asyncio.timeout(self.settings.llm_queue_timeout):
                 await pool.acquire()
         except TimeoutError:
             raise AppError(503, "llm_busy", "大模型服务繁忙，请稍后重试。") from None
+        finally:
+            self._waiting -= 1
         try:
             yield
         finally:
@@ -88,6 +105,13 @@ class AgentService:
         max_tokens: int,
         json_output: bool,
     ) -> Completion:
+        if self._codex is not None:
+            text, usage = await self._codex.complete(
+                messages, timeout=timeout, json_output=json_output
+            )
+            for key, count in usage.items():
+                self.usage_totals[key] = self.usage_totals.get(key, 0) + count
+            return Completion(text, True, usage)
         responses_api = getattr(self.settings, "llm_api_style", "chat_completions") == "responses"
         body = {
             "model": self.settings.llm_model,

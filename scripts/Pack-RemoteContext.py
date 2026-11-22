@@ -23,7 +23,7 @@ def safe_input(name: str) -> bool:
     if path.is_absolute() or ".." in path.parts or "\\" in name:
         return False
     return (
-        name == "requirements.txt"
+        name in {"requirements.txt", "codex/codex", "codex/metadata.json"}
         or (len(path.parts) == 2 and path.parts[0] == "wheels" and path.suffix == ".whl")
         or (
             len(path.parts) >= 2

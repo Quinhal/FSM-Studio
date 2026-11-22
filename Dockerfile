@@ -29,6 +29,8 @@ RUN groupadd --gid 10001 fsm \
     && mkdir /data \
     && chown 10001:10001 /data
 COPY --from=api-build /app/.venv /app/.venv
+COPY .artifacts/release-inputs/codex/codex /usr/local/bin/codex
+RUN chmod 0755 /usr/local/bin/codex
 COPY backend/__init__.py ./backend/__init__.py
 COPY backend/app ./backend/app
 USER 10001:10001
@@ -89,6 +91,8 @@ RUN groupadd --gid 10001 fsm \
     && mkdir /data \
     && chown 10001:10001 /data
 COPY --from=api-offline-build /app/.venv /app/.venv
+COPY .artifacts/release-inputs/codex/codex /usr/local/bin/codex
+RUN chmod 0755 /usr/local/bin/codex
 COPY backend/__init__.py ./backend/__init__.py
 COPY backend/app ./backend/app
 USER 10001:10001

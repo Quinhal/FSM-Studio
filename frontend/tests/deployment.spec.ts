@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Response } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import type { ModelDetail, ModelList, ModelVersion, Trace } from '../src/types/api'
+import type { ModelDetail, ModelList, ModelVersion, Review, Trace } from '../src/types/api'
 
 function deploymentPassword(): string {
   const filename = process.env.FSM_DEPLOY_ENV_FILE
@@ -29,7 +29,7 @@ async function ready(page: Page) {
 }
 
 async function action<T>(page: Page, route: string, perform: () => Promise<unknown>, status = 200): Promise<T> {
-  const pending = page.waitForResponse(responseFor('POST', route))
+  const pending = page.waitForResponse(responseFor('POST', route), { timeout: 220_000 })
   await perform()
   const response = await pending
   expect(response.status(), `Unexpected status at ${route}`).toBe(status)
@@ -190,4 +190,69 @@ test('未配置真实 LLM 时建模与复盘明确返回 503，不伪造成功',
   await expect(page.getByRole('alert')).toContainText('尚未配置大模型服务')
   await expect(page.getByRole('article', { name: '轨迹复盘内容' })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('llm-unconfigured.png'), fullPage: true })
+})
+
+test('真实三 Agent：生成、修订、确认、分支推演与轨迹复盘', async ({ page }, testInfo) => {
+  test.skip(process.env.FSM_DEPLOY_LIVE_LLM !== 'true', 'Requires explicitly enabled real provider calls.')
+  test.setTimeout(600_000)
+  testInfo.annotations.push({ type: 'llm', description: '服务器真实外部 LLM 调用，无模型响应替换' })
+  await page.getByRole('button', { name: '＋ 新建模型', exact: true }).click()
+  await page.getByLabel('输入方式').selectOption('code')
+  await page.getByLabel('场景规则').fill(
+    '交通灯伪代码（恰好三个状态、一个事件）：\nstate = red\non timer_tick:\n  if state == red: state = green\n  elif state == green: state = yellow\n  else: state = red\n没有其他事件、条件或终态。',
+  )
+  const generated = await action<ModelDetail>(page, '/api/fsm/models', () =>
+    page.getByRole('button', { name: '生成状态机 →', exact: true }).click(), 201)
+  const initial = latest(generated)
+  expect(initial.status).toBe('pending')
+  expect(initial.document.states).toHaveLength(3)
+  await expect(page.locator('.react-flow__node')).toHaveCount(3)
+  await page.getByLabel('补充或修改意见').fill(
+    '确认启动红灯，按红绿黄循环；已回答全部边界假设，请清除已回答歧义。保持所有已有状态和事件ID及转移不变，不添加新规则。',
+  )
+  const revised = await action<ModelDetail>(page, `/api/fsm/models/${generated.id}/clarifications`, () =>
+    page.getByRole('button', { name: '提交反馈并生成修订版本', exact: true }).click())
+  const candidate = latest(revised)
+  expect(candidate.version).toBe(initial.version + 1)
+  expect(candidate.document.states.map(item => item.id).sort()).toEqual(initial.document.states.map(item => item.id).sort())
+  expect(candidate.document.events.map(item => item.id).sort()).toEqual(initial.document.events.map(item => item.id).sort())
+  const rules = (v: ModelVersion) => v.document.transitions.map(t => [t.source, t.event, t.target].join('|')).sort()
+  expect(rules(candidate)).toEqual(rules(initial))
+  const version = await ensureConfirmed(page, revised)
+  let trace = await start(page)
+  const advance = async () => {
+    const edge = version.document.transitions.find(item => item.source === trace.current_state)!
+    const label = version.document.events.find(item => item.id === edge.event)!.label
+    trace = await action<Trace>(page, `/api/simulations/${trace.trace_id}/steps`, () =>
+      page.getByRole('button', { name: `${label} 单步前进 →`, exact: true }).click())
+    expect(trace.current_state).toBe(edge.target)
+    await checkTrace(page, trace, version)
+  }
+  await advance()
+  await page.getByText('测试其他事件', { exact: true }).click()
+  await page.getByLabel('事件 ID', { exact: true }).fill('live_unknown_event')
+  trace = await action<Trace>(page, `/api/simulations/${trace.trace_id}/steps`, () =>
+    page.getByRole('button', { name: '尝试事件', exact: true }).click())
+  expect(trace.trace_logs.at(-1)?.status).toBe('REJECTED')
+  trace = await action<Trace>(page, `/api/simulations/${trace.trace_id}/undo`, () =>
+    page.getByRole('button', { name: '撤销上一步（Undo）', exact: true }).click())
+  await advance()
+  trace = await action<Trace>(page, `/api/simulations/${trace.trace_id}/steps`, () =>
+    page.getByRole('button', { name: '尝试事件', exact: true }).click())
+  await checkTrace(page, trace, version)
+  const review = await action<Review>(page, `/api/traces/${trace.trace_id}/review`, async () => {
+    await page.getByRole('button', { name: '生成复盘', exact: true }).click()
+    await expect(page.getByRole('button', { name: '正在复盘…', exact: true })).toBeDisabled()
+  })
+  expect(review).toMatchObject({ trace_id: trace.trace_id, model_version_id: version.id, trace_version: trace.version })
+  expect(review.text.trim()).not.toBe('')
+  await expect(page.getByRole('article', { name: '轨迹复盘内容' })).toBeVisible()
+  await testInfo.attach('live-agent-result', {
+    body: JSON.stringify({ model_id: generated.id, version_id: version.id, trace, review }, null, 2),
+    contentType: 'application/json',
+  })
+  await page.screenshot({ path: testInfo.outputPath('live-three-agents.png'), fullPage: true })
+  await page.reload()
+  await ready(page)
+  await checkTrace(page, trace, version)
 })

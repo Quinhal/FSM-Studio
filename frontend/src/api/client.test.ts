@@ -24,17 +24,17 @@ describe('same-origin JSON client', () => {
     await expect(api.getTrace('t')).rejects.toMatchObject({ code: 'invalid_response' })
     await expect(api.getModel('m')).rejects.toMatchObject({ code: 'invalid_response' })
   })
-  it('uses 95s for generation, 35s for review, and aborts stalled requests', async () => {
+  it('uses 215s for generation, 80s for review, and aborts stalled requests', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('fetch', vi.fn((_url, options: RequestInit) => new Promise((_resolve, reject) => {
       options.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
     })))
     const generated = expect(api.generate('规则', 'natural_language')).rejects.toMatchObject({ code: 'timeout' })
-    await vi.advanceTimersByTimeAsync(94999)
+    await vi.advanceTimersByTimeAsync(214999)
     expect(vi.getTimerCount()).toBe(1)
     await vi.advanceTimersByTimeAsync(1); await generated
     const reviewed = expect(api.review('t', 1)).rejects.toMatchObject({ code: 'timeout' })
-    await vi.advanceTimersByTimeAsync(35000); await reviewed
+    await vi.advanceTimersByTimeAsync(80000); await reviewed
     expect(vi.getTimerCount()).toBe(0)
   })
   it('reports timeout when headers arrived but the JSON body stalls', async () => {

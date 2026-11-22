@@ -25,6 +25,9 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_STYLE: ${LLM_API_STYLE:-chat_completions}
+      CODEX_EXECUTABLE: /usr/local/bin/codex
+      CODEX_TEMP_ROOT: /tmp/fsm-codex
+      CODEX_QUEUE_LIMIT: ${CODEX_QUEUE_LIMIT:-3}
     volumes:
       - fsm_data:/data
     tmpfs:

@@ -319,3 +319,12 @@ fsm-agent/
 每阶段先验证，执行独立 Review，修复并复测，记录结果，再仅暂存相关文件并创建本地 Git 提交。默认不 push。真实环境文件、密钥、数据库、依赖目录和构建产物不入库。容器、发布与LF换行Bash运维脚本已交付，服务器内部、备份回滚、公网健康与浏览器验收已通过；真实LLM配置已写入，但服务商返回client_not_allowed，成功联调待开通调用权限，见[第9步记录](docs/reviews/step-09.md)。
 
 LLM协议可通过LLM_API_STYLE选择chat_completions（默认）或responses；Responses使用/v1/responses，基础地址仍写到/v1。当前使用gpt-6.1-sol与responses，密钥只保存在忽略的环境文件；服务商目前仅允许指定编程客户端，尚不支持本应用直连。
+
+
+## DeepSeek 实际联调（2026-11-22）
+
+当前服务器发布 `20261122-02` 使用 `https://api.deepseek.com/v1`、`deepseek-flash` 和 `chat_completions`；密钥仅存于忽略的环境文件。真实公网测试已完成 Agent 1 生成、Agent 2 修订、人工确认、前进、非法事件和 Agent 3 对后端真实轨迹的复盘；浏览器另验证 Undo、分支和刷新。公网地址为 http://120.55.181.240:8080/ 。
+
+另支持 `codex_cli` 模式：三 Agent 共用一个进程名额，最多三个等待、排队最多 5 秒；A1/2 单次最多 90 秒、整体最多 195 秒，A3 单次 60 秒、整体 70 秒。CLI 禁用工具、隔离临时目录并限制输出；它不保证 HTTP 模式的 temperature 和 max_tokens 参数。HTTP 模式保留原有的并发与超时。Nginx 读取超时 210 秒，前端建模/修订 215 秒、复盘 80 秒。部署重启时，正在进行的长请求可能被取消，取消路径会回收进程。
+
+服务器实际内存 1670 MiB，API 和 Web 上限分别 640 MiB、128 MiB；本地未使用 Docker。上传工具曾在最终远程验证阶段报错，发布目录和 current 已切换；随后独立执行服务器 verify.sh、实际三 Agent API 和公网浏览器均通过，详见 `docs/reviews/step-10.md`。上述历史 05/服务商限制描述保留为当时结果，当前配置以本节为准。

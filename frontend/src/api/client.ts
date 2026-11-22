@@ -83,13 +83,13 @@ export const api = {
   logout: () => request('/auth/logout', session, {}),
   listModels: (offset = 0) => request(`/fsm/models?limit=50&offset=${offset}`, list),
   getModel: (modelId: string, versionOffset = 0) => request(`/fsm/models/${id(modelId)}?version_limit=100&version_offset=${versionOffset}`, detail),
-  generate: (user_input: string, input_type: InputType) => request('/fsm/models', detail, { user_input, input_type }, 95000),
-  revise: (modelId: string, model_version_id: string, clarifications: string) => request(`/fsm/models/${id(modelId)}/clarifications`, detail, { model_version_id, clarifications }, 95000),
+  generate: (user_input: string, input_type: InputType) => request('/fsm/models', detail, { user_input, input_type }, 215000),
+  revise: (modelId: string, model_version_id: string, clarifications: string) => request(`/fsm/models/${id(modelId)}/clarifications`, detail, { model_version_id, clarifications }, 215000),
   confirm: (modelId: string, model_version_id: string, accept_defaults: boolean) => request(`/fsm/models/${id(modelId)}/confirm`, detail, { model_version_id, accept_defaults }),
   createSimulation: (model_version_id: string) => request('/simulations', trace, { model_version_id }),
   step: (traceId: string, event_id: string, expected_version: number) => request(`/simulations/${id(traceId)}/steps`, trace, { event_id, expected_version }),
   undo: (traceId: string, expected_version: number) => request(`/simulations/${id(traceId)}/undo`, trace, { expected_version }),
   getTrace: (traceId: string) => request(`/traces/${id(traceId)}`, trace),
-  review: (traceId: string, expected_version: number) => request(`/traces/${id(traceId)}/review`, review, { expected_version }, 35000),
+  review: (traceId: string, expected_version: number) => request(`/traces/${id(traceId)}/review`, review, { expected_version }, 80000),
 }
 export type StudioApi = typeof api
