@@ -99,6 +99,25 @@ async function checkTrace(page: Page, trace: Trace, version: ModelVersion) {
   }
 }
 
+async function checkLightTheme(page: Page, acceptedEdge = false) {
+  // Assert served, browser-computed colors so stale dark assets cannot pass health checks alone.
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 247, 251)')
+  await expect(page.getByRole('button', { name: '＋ 新建模型', exact: true })).toHaveCSS('background-color', 'rgb(67, 56, 202)')
+  await expect(page.locator('.fsm-node--active')).toHaveCSS('background-color', 'rgb(232, 246, 240)')
+  await expect(page.locator('.fsm-node--active')).toHaveCSS('border-top-color', 'rgb(8, 117, 101)')
+  await expect(page.locator('.current-state strong')).toHaveCSS('color', 'rgb(8, 117, 101)')
+  if (acceptedEdge) {
+    const edge = page.locator('.react-flow__edge-path[style*="--graph-edge-active"]')
+    await expect(edge).toHaveCount(1)
+    await expect(edge).toHaveCSS('stroke', 'rgb(8, 117, 101)')
+    const arrow = page.locator('marker polyline[style*="--graph-edge-active"]')
+    await expect(arrow).toHaveCount(1)
+    await expect(arrow).toHaveCSS('fill', 'rgb(8, 117, 101)')
+    await expect(arrow).toHaveCSS('stroke', 'rgb(8, 117, 101)')
+  }
+}
+
 test.beforeEach(async ({ page, browser }, testInfo) => {
   testInfo.annotations.push({ type: 'browser', description: `${browser.browserType().name()} ${browser.version()}` })
   const accessMode = process.env.FSM_DEPLOY_ACCESS_MODE ?? 'public'
@@ -112,6 +131,7 @@ test.beforeEach(async ({ page, browser }, testInfo) => {
   const seen: string[] = []
   errors.set(page, seen)
   page.on('pageerror', error => seen.push(error.message))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   try {
     await page.getByLabel('共享口令').fill(password)
@@ -148,6 +168,7 @@ test('部署三案例、图与真实轨迹、非法事件 Undo、刷新及移动
       page.getByRole('button', { name: new RegExp(`^${item.event} `) }).click())
     expect(trace.current_state).toBe(item.state)
     await checkTrace(page, trace, version)
+    await checkLightTheme(page, true)
   }
   const active = trace!
   await page.getByText('测试其他事件', { exact: true }).click()
@@ -163,11 +184,18 @@ test('部署三案例、图与真实轨迹、非法事件 Undo、刷新及移动
   await page.reload()
   await ready(page)
   await checkTrace(page, trace, version!)
+  await checkLightTheme(page, true)
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('deployment-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.getByRole('button', { name: '适应画布', exact: true }).click()
+  await checkLightTheme(page, true)
   await page.locator('.state-graph__canvas').screenshot({ path: testInfo.outputPath('deployment-mobile-graph.png') })
+  const beforeZoom = (await page.locator('.fsm-node--active').boundingBox())!.width
+  await page.getByRole('button', { name: '放大状态图', exact: true }).click()
+  await expect.poll(async () => (await page.locator('.fsm-node--active').boundingBox())!.width).toBeGreaterThan(beforeZoom)
+  await page.locator('.state-graph__canvas').screenshot({ path: testInfo.outputPath('deployment-mobile-zoomed.png') })
 })
 
 test('未配置真实 LLM 时建模与复盘明确返回 503，不伪造成功', async ({ page }, testInfo) => {
@@ -247,12 +275,15 @@ test('真实三 Agent：生成、修订、确认、分支推演与轨迹复盘',
   expect(review).toMatchObject({ trace_id: trace.trace_id, model_version_id: version.id, trace_version: trace.version })
   expect(review.text.trim()).not.toBe('')
   await expect(page.getByRole('article', { name: '轨迹复盘内容' })).toBeVisible()
+  await checkLightTheme(page)
   await testInfo.attach('live-agent-result', {
     body: JSON.stringify({ model_id: generated.id, version_id: version.id, trace, review }, null, 2),
     contentType: 'application/json',
   })
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('live-three-agents.png'), fullPage: true })
   await page.reload()
   await ready(page)
   await checkTrace(page, trace, version)
+  await checkLightTheme(page)
 })
