@@ -64,9 +64,9 @@ describe('StateGraph integration', () => {
     rerender(<StateGraph document={document} modelId="one" currentState="open" lastTransition={event} />)
     expect(flow.current!.nodes.map((node) => node.position)).toEqual(positions)
     expect(flow.current!.nodes.map((node) => node.data.active)).toEqual([false, true])
-    expect(flow.current!.edges[0].style.stroke).toBe('#86efac')
+    expect(flow.current!.edges[0].style.stroke).toBe('var(--graph-edge-active)')
     rerender(<StateGraph document={document} modelId="one" currentState="open" lastTransition={{ ...event, status: 'REJECTED' }} />)
-    expect(flow.current!.edges[0].style.stroke).not.toBe('#86efac')
+    expect(flow.current!.edges[0].style.stroke).not.toBe('var(--graph-edge-active)')
   })
 
   it('provides complete text rules and named keyboard alternatives', () => {

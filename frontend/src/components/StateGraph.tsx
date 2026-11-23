@@ -47,8 +47,8 @@ function TransitionEdgeView(props: EdgeProps<TransitionEdge>) {
     props.source === props.target, props.data?.lane ?? 0,
   )
   return <BaseEdge path={path} labelX={labelX} labelY={labelY} id={props.id} markerEnd={props.markerEnd} style={props.style}
-    label={props.label} labelStyle={{ fill: '#e2e8f0', fontSize: 12 }}
-    labelBgStyle={{ fill: '#182337', fillOpacity: 0.96 }} labelBgPadding={[7, 5]} labelBgBorderRadius={5} />
+    label={props.label} labelStyle={{ fill: 'var(--text)', fontSize: 12 }}
+    labelBgStyle={{ fill: 'var(--panel)', fillOpacity: 0.96 }} labelBgPadding={[7, 5]} labelBgBorderRadius={5} />
 }
 
 const nodeTypes = { state: StateNodeView }
@@ -117,8 +117,8 @@ function GraphCanvas({ document, currentState, lastTransition }: StateGraphProps
       return {
         id, source: flowId(transition.source), target: flowId(transition.target),
         type: 'transition', data: { lane }, label: eventLabels.get(transition.event) ?? transition.event,
-        markerEnd: { type: MarkerType.ArrowClosed, color: active ? '#86efac' : '#94a3b8' },
-        style: { stroke: active ? '#86efac' : '#94a3b8', strokeWidth: active ? 3 : 1.6 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: active ? 'var(--graph-edge-active)' : 'var(--graph-edge)' },
+        style: { stroke: active ? 'var(--graph-edge-active)' : 'var(--graph-edge)', strokeWidth: active ? 3 : 1.6 },
         focusable: false, selectable: false, deletable: false, reconnectable: false,
       }
     })
@@ -138,15 +138,15 @@ function GraphCanvas({ document, currentState, lastTransition }: StateGraphProps
         <button type="button" className="secondary" onClick={fitDrawing}>适应画布</button>
       </div>
     </div>
-    <p id={hintId} className="state-graph__hint">拖动节点可调整位置，方向键也可移动选中的节点。绿色边表示最近一次成功转移。</p>
+    <p id={hintId} className="state-graph__hint">拖动节点可调整位置，方向键也可移动选中的节点。青绿色粗线表示最近一次成功转移。</p>
     <div ref={canvas} className="state-graph__canvas" aria-describedby={hintId}>
       <ReactFlow<StateNode, TransitionEdge> nodes={visibleNodes} edges={edges}
         nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={(changes) => setNodes((existing) => changes.applyTo(existing))}
         onInit={(flow) => { instance.current = flow; scheduleFit() }}
-        minZoom={0.02} maxZoom={1.8} forceColorMode="dark" ariaLabelConfig={ariaLabels}
+        minZoom={0.02} maxZoom={1.8} forceColorMode="light" ariaLabelConfig={ariaLabels}
         nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
         zoomOnScroll={false} preventScrolling={false}>
-        <Background color="#34445b" gap={24} />
+        <Background color="var(--graph-dot)" gap={24} />
         <Controls showFitView={false} showInteractive={false} />
       </ReactFlow>
     </div>

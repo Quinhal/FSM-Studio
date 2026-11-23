@@ -249,11 +249,11 @@ docker build "${args[@]}" --target web-prebuilt -t fsm-web:20261121-01 .
 
 独立Dockerfile.remote仅含轻量Python安装与静态文件COPY，避免legacy builder顺序执行普通Dockerfile中的Node阶段。官方基础tag解析为不可变内容摘要并记录；实际Nginx配置检查、wget存在、镜像架构、同源API、非root卷写入和重启持久化已在服务器验证，见[第6步审查记录](docs/reviews/step-06.md)。legacy builder弃用提示保留；以后可迁移受限BuildKit，但不得回到服务器前端编译。
 
-生产使用独立`.env.prod`，本地不公开真实值。HTTP演示设`COOKIE_SECURE=false`，Web映射8080且API无宿主机端口；HTTPS必须设true并在`ALLOWED_ORIGINS`列精确公网origin，上层TLS代理负责证书。Nginx读取期限90s，禁用上游自动重放，JSON复盘无SSE。公网IP HTTP只用于非敏感演示与临时共享口令。
+生产使用独立`.env.prod`，本地不公开真实值。HTTP演示设`COOKIE_SECURE=false`，Web映射8080且API无宿主机端口；HTTPS必须设true并在`ALLOWED_ORIGINS`列精确公网origin，上层TLS代理负责证书。Nginx读取期限210s，覆盖备用CLI模式含自愈的195s预算；前端建模/修订215s、复盘80s，HTTP模式后端预算保持不变。禁用上游自动重放，JSON复盘无SSE。公网IP HTTP只用于非敏感演示与临时共享口令。
 
 ## 发布与运维
 
-本轮应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261121-05`，HTTP演示配置。2026-11-21安全组放行后，公网首页与`/api/health`均200，直接公网浏览器2项通过；报告使用public模式，见[第8步验收记录](docs/reviews/step-08.md)。生产口令与会话密钥随机生成，保存在本地`.env.prod`及每个服务器发布目录的`.env.prod`（0600），不在README或Git输出。SSH密码来自用户指定的外部`password`文件，不上传服务器、不复用作应用口令。
+本轮应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261122-02`，HTTP演示配置，使用DeepSeek `deepseek-flash`。2026-11-23再次通过公网健康、三个经典案例及真实三个Agent的浏览器验收，见[本轮验收记录](docs/reviews/step-11.md)；历史部署验收见[第8步记录](docs/reviews/step-08.md)。生产口令与会话密钥随机生成，保存在本地`.env.prod`及每个服务器发布目录的`.env.prod`（0600），不在README或Git输出。SSH密码来自用户指定的外部`password`文件，不上传服务器、不复用作应用口令。
 
 镜像在服务器验证后执行`docker save --output /opt/fsm/builds/fsm-<tag>.tar fsm-api:<tag> fsm-web:<tag>`，SFTP下载到`.artifacts`，本地只压缩：
 
@@ -295,12 +295,13 @@ $env:FSM_DEPLOY_ACCESS_MODE='public'
 $env:FSM_DEPLOY_ENV_FILE=Join-Path $PWD '.env.prod'
 $env:FSM_E2E_BROWSER_CHANNEL='chrome'
 $env:FSM_DEPLOY_EXPECT_NO_LLM='false' # 当前已配置；未配置负例不适用
+$env:FSM_DEPLOY_LIVE_LLM='true' # 显式允许调用真实外部模型，产生实际用量
 $env:FSM_DEPLOY_ARTIFACT_DIR=Join-Path $PWD '.artifacts/deployment-browser/NEW_RUN'
 New-Item -ItemType Directory $env:FSM_DEPLOY_ARTIFACT_DIR | Out-Null
-node frontend/node_modules/playwright/cli.js test --config frontend/playwright.deploy.config.ts
+node frontend/node_modules/playwright/cli.js test --config frontend/playwright.deploy.config.ts --grep '部署三案例|真实三'
 ```
 
-若用SSH隧道诊断，改为本机转发origin并设`FSM_DEPLOY_ACCESS_MODE=ssh-tunnel`，报告会明确访问边界。当前三项LLM配置已写入；服务商开通应用权限或更换服务商后，需要重新验收建模、修订、复盘。三案例和确定性推演不依赖外部模型，可继续使用。
+若用SSH隧道诊断，改为本机转发origin并设`FSM_DEPLOY_ACCESS_MODE=ssh-tunnel`，报告会明确访问边界。上述命令验证当前经典案例和真实LLM流程，测试会创建模型与轨迹；不选择只适用于未配置LLM的负例。三案例和确定性推演不依赖外部模型。
 
 ## 项目结构与阶段提交
 
@@ -316,9 +317,9 @@ fsm-agent/
   实施计划.md           唯一维护源，父目录保留同步交付副本
 ```
 
-每阶段先验证，执行独立 Review，修复并复测，记录结果，再仅暂存相关文件并创建本地 Git 提交。默认不 push。真实环境文件、密钥、数据库、依赖目录和构建产物不入库。容器、发布与LF换行Bash运维脚本已交付，服务器内部、备份回滚、公网健康与浏览器验收已通过；真实LLM配置已写入，但服务商返回client_not_allowed，成功联调待开通调用权限，见[第9步记录](docs/reviews/step-09.md)。
+每阶段先验证，执行独立 Review，修复并复测，记录结果，再仅暂存相关文件并创建本地 Git 提交。默认不 push。真实环境文件、密钥、数据库、依赖目录和构建产物不入库。容器、发布与LF换行Bash运维脚本已交付，服务器内部、备份回滚、公网健康与浏览器验收已通过；真实LLM联调已使用DeepSeek通过。此前服务商的client_not_allowed故障属于历史记录，见[第9步记录](docs/reviews/step-09.md)。
 
-LLM协议可通过LLM_API_STYLE选择chat_completions（默认）或responses；Responses使用/v1/responses，基础地址仍写到/v1。当前使用gpt-6.1-sol与responses，密钥只保存在忽略的环境文件；服务商目前仅允许指定编程客户端，尚不支持本应用直连。
+LLM协议可通过LLM_API_STYLE选择chat_completions（默认）、responses或codex_cli；Responses使用/v1/responses，基础地址仍写到/v1。当前生产使用deepseek-flash与chat_completions，密钥只保存在忽略的环境文件。
 
 
 ## DeepSeek 实际联调（2026-11-22）
@@ -327,4 +328,10 @@ LLM协议可通过LLM_API_STYLE选择chat_completions（默认）或responses；
 
 另支持 `codex_cli` 模式：三 Agent 共用一个进程名额，最多三个等待、排队最多 5 秒；A1/2 单次最多 90 秒、整体最多 195 秒，A3 单次 60 秒、整体 70 秒。CLI 禁用工具、隔离临时目录并限制输出；它不保证 HTTP 模式的 temperature 和 max_tokens 参数。HTTP 模式保留原有的并发与超时。Nginx 读取超时 210 秒，前端建模/修订 215 秒、复盘 80 秒。部署重启时，正在进行的长请求可能被取消，取消路径会回收进程。
 
-服务器实际内存 1670 MiB，API 和 Web 上限分别 640 MiB、128 MiB；本地未使用 Docker。上传工具曾在最终远程验证阶段报错，发布目录和 current 已切换；随后独立执行服务器 verify.sh、实际三 Agent API 和公网浏览器均通过，详见 `docs/reviews/step-10.md`。上述历史 05/服务商限制描述保留为当时结果，当前配置以本节为准。
+服务器实际内存 1670 MiB，API 和 Web 上限分别 640 MiB、128 MiB；本地未使用 Docker。上传工具曾在最终远程验证阶段报错，发布目录和 current 已切换；随后独立执行服务器 verify.sh、实际三 Agent API 和公网浏览器均通过，详见 `docs/reviews/step-10.md`。
+
+## 功能复验与配色预览（2026-11-23）
+
+本轮后端291项通过、1项Linux专属测试在Windows跳过，前端53项通过；本地浏览器11项与公网浏览器2项通过，具体覆盖和边界见[第11步记录](docs/reviews/step-11.md)。
+
+本地源码已提供灰白底、靛蓝操作、青绿成功与当前状态的浅色方案，保留琥珀警告及红色错误。公网仍为原深色发布，本轮没有发布配色。开发预览按本文开发服务命令启动；完整配色/流程回归运行`npm --prefix frontend run test:e2e`，截图保存在`.artifacts/e2e/<run>/results/`。手机画布默认适应全图，阅读小字时可放大或展开文字规则。
