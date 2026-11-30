@@ -112,6 +112,7 @@ def start_trace(client):
         ("GET", "/api/auth/me", None),
         ("GET", "/api/fsm/models", None),
         ("GET", "/api/fsm/models/missing", None),
+        ("DELETE", "/api/fsm/models/missing", {"model_version_id": "missing"}),
         ("POST", "/api/fsm/models", {"user_input": "红绿黄循环"}),
         (
             "POST",
@@ -302,6 +303,94 @@ def test_generate_revise_confirm_and_old_trace_version_isolation(api):
         ).status_code
         == 200
     )
+
+
+def test_delete_protects_classic_models_and_rejects_cross_origin(api):
+    login(api.client)
+    model = model_for(api.client)
+    path = f"/api/fsm/models/{model['id']}"
+    body = {"model_version_id": model["latest_version_id"]}
+    foreign = api.client.request(
+        "DELETE", path, json=body, headers={"Origin": "https://other.example"}
+    )
+    assert foreign.status_code == 403
+    assert foreign.json()["error"]["code"] == "origin_forbidden"
+    protected = api.client.request("DELETE", path, json=body)
+    assert protected.status_code == 409
+    assert protected.json()["error"]["code"] == "classic_model_protected"
+    assert api.client.get(path).json() == model
+    assert not api.agents.calls
+
+
+def test_delete_removes_every_version_trace_and_branch_of_the_chosen_model(api):
+    login(api.client)
+    kept = start_trace(api.client)
+    other = api.client.post("/api/fsm/models", json={"user_input": "另一份红绿黄循环"})
+    assert other.status_code == 201
+    result = api.client.post("/api/fsm/models", json={"user_input": "红绿黄循环"})
+    assert result.status_code == 201
+    model = result.json()
+    path = f"/api/fsm/models/{model['id']}"
+    first = model["latest_version_id"]
+
+    def simulate(version_id):
+        assert (
+            api.client.post(
+                path + "/confirm", json={"model_version_id": version_id, "accept_defaults": True}
+            ).status_code
+            == 200
+        )
+        created = api.client.post("/api/simulations", json={"model_version_id": version_id})
+        assert created.status_code == 201
+        return created.json()["trace_id"]
+
+    old_trace = simulate(first)
+    old_path = f"/api/simulations/{old_trace}"
+    assert (
+        api.client.post(
+            old_path + "/steps", json={"event_id": "timer_tick", "expected_version": 0}
+        ).status_code
+        == 200
+    )
+    assert api.client.post(old_path + "/undo", json={"expected_version": 1}).status_code == 200
+    assert (
+        api.client.post(
+            old_path + "/steps", json={"event_id": "timer_tick", "expected_version": 2}
+        ).status_code
+        == 200
+    )
+    revised = api.client.post(
+        path + "/clarifications", json={"model_version_id": first, "clarifications": "红灯启动"}
+    )
+    assert revised.status_code == 200
+    second = revised.json()["latest_version_id"]
+    new_trace = simulate(second)
+
+    stale = api.client.request("DELETE", path, json={"model_version_id": first})
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "version_conflict"
+    assert api.client.get(path).json()["version_total"] == 2
+    assert api.client.get(f"/api/traces/{old_trace}").status_code == 200
+
+    deleted = api.client.request("DELETE", path, json={"model_version_id": second})
+    assert deleted.status_code == 200
+    assert deleted.json() == {"deleted": True}
+    assert api.client.get(path).status_code == 404
+    assert api.client.get("/api/fsm/models").json()["total"] == 4
+    assert api.client.get(f"/api/fsm/models/{other.json()['id']}").json() == other.json()
+    for trace_id in (old_trace, new_trace):
+        assert api.client.get(f"/api/traces/{trace_id}").status_code == 404
+    for version_id in (first, second):
+        assert (
+            api.client.post("/api/simulations", json={"model_version_id": version_id}).status_code
+            == 404
+        )
+    assert api.client.get(f"/api/traces/{kept['trace_id']}").json() == kept
+    with closing(sqlite3.connect(api.settings.database_path)) as connection:
+        assert connection.execute(
+            "SELECT count(*) FROM trace_nodes WHERE trace_id IN (?, ?)", (old_trace, new_trace)
+        ).fetchone() == (0,)
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
 def test_partial_clarification_stays_pending(api):

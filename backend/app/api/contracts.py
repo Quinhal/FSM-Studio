@@ -33,6 +33,10 @@ class ConfirmRequest(ContractModel):
     accept_defaults: bool = False
 
 
+class DeleteModelRequest(ContractModel):
+    model_version_id: ResourceId
+
+
 class SimulationRequest(ContractModel):
     model_version_id: ResourceId
 

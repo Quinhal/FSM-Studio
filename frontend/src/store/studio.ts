@@ -14,14 +14,17 @@ export interface StudioState {
   busy: string | null
   reviewBusy: boolean
   error: string | null
+  notice: string | null
   traceStale: boolean
 }
 interface Selection { modelId: string | null; traceId: string | null }
 type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 const initial = (): StudioState => ({ auth: 'checking', models: [], total: 0, offset: 0,
   selected: null, activeVersion: null, trace: null, review: null, busy: null,
-  reviewBusy: false, error: null, traceStale: false })
+  reviewBusy: false, error: null, notice: null, traceStale: false })
 const message = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试。'
+const modelMissing = (error: unknown) => error instanceof ApiError
+  && error.status === 404 && error.code === 'not_found'
 
 export class StudioStore {
   private state = initial()
@@ -68,7 +71,7 @@ export class StudioStore {
   private async run(name: string, action: (epoch: number) => Promise<void>, publicAction = false) {
     if (this.state.busy || (!publicAction && this.state.auth !== 'authenticated')) return
     const epoch = this.epoch
-    this.patch({ busy: name, error: null })
+    this.patch({ busy: name, error: null, notice: null })
     try { await action(epoch) } catch (error) { if (epoch === this.epoch) this.fail(error) }
     finally { if (epoch === this.epoch) this.patch({ busy: null }) }
   }
@@ -109,6 +112,7 @@ export class StudioStore {
     let model: ModelDetail
     try { model = await this.client.getModel(modelId) } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
+        if (modelMissing(error) && epoch === this.epoch) this.remember(null, null)
         throw new Error('上次打开的模型已不可用，请从模型库重新选择。')
       }
       throw error
@@ -221,6 +225,49 @@ export class StudioStore {
       if (epoch === this.epoch) this.acceptModel(result)
     } catch (error) { await this.recoverModel(model.id, epoch, error) }
   })
+  deleteModel = async (modelId: string, versionId: string) => this.run('delete', async epoch => {
+    const model = this.requireLatest()
+    if (model.id !== modelId || model.latest_version_id !== versionId) return
+    if (model.seed_key !== null) throw new Error('经典案例不能删除。')
+
+    try {
+      await this.client.deleteModel(modelId, versionId)
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error
+      if (error.status === 409 && error.code === 'version_conflict') {
+        return this.recoverModel(modelId, epoch, error)
+      }
+      if (!modelMissing(error)) {
+        if (error.status !== 0 && error.status < 500 && error.code !== 'invalid_response') throw error
+        // A lost response may follow a committed DELETE. Only read to confirm it.
+        let absent = false
+        try {
+          await this.client.getModel(modelId)
+        } catch (probeError) {
+          if (probeError instanceof ApiError && probeError.status === 401) throw probeError
+          absent = modelMissing(probeError)
+        }
+        if (!absent) throw new Error('删除结果暂未确认。请刷新页面核对模型库后再决定是否重试。')
+      }
+    }
+    if (epoch !== this.epoch) return
+    this.invalidateReview()
+    this.remember(null, null)
+    this.patch({
+      selected: null, activeVersion: null, trace: null, traceStale: false,
+      models: this.state.models.filter(item => item.id !== modelId),
+      total: Math.max(0, this.state.total - 1),
+    })
+    try {
+      const listing = await this.client.listModels(0)
+      if (epoch === this.epoch) {
+        this.patch({ models: listing.items, total: listing.total, offset: 0, notice: '案例已删除。' })
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) throw error
+      throw new Error('案例已删除，模型库列表未能刷新。请点击「刷新列表」。')
+    }
+  })
   startSimulation = async () => this.run('start', async epoch => {
     const version = this.state.activeVersion
     if (!version || version.status !== 'confirmed') throw new Error('请先明确确认模型规则。')
@@ -307,5 +354,5 @@ export class StudioStore {
       if (this.state.auth === 'authenticated' && this.state.reviewBusy) this.patch({ reviewBusy: false })
     }
   }
-  clearError = async () => { this.patch({ error: null }) }
+  clearError = async () => { this.patch({ error: null, notice: null }) }
 }

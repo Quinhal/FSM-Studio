@@ -474,6 +474,48 @@ summary {
 .model-heading p {
   max-width: 780px;
 }
+.model-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.operation-notice:not(:empty) {
+  margin-bottom: 12px;
+  color: var(--success);
+}
+button.delete-model-button {
+  color: var(--danger);
+  background: var(--panel);
+  border-color: var(--danger-border);
+}
+button.delete-model-button:hover:not(:disabled),
+button.delete-model-confirm:hover:not(:disabled) {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.delete-model-dialog {
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 24px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.delete-model-dialog::backdrop {
+  background: color-mix(in srgb, var(--text) 45%, transparent);
+}
+.delete-model-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+button.delete-model-confirm {
+  background: var(--danger);
+  border-color: var(--danger);
+}
 .compose-panel {
   max-width: 900px;
 }

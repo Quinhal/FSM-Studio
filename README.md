@@ -175,6 +175,7 @@ uv run --locked pytest backend/tests/test_fsm_validation.py -q
 | `POST /api/fsm/models` | `user_input`、`input_type`（`natural_language` 或 `code`） |
 | `GET /api/fsm/models` | `limit` 默认50、最大100；`offset` |
 | `GET /api/fsm/models/{id}` | `version_limit` 默认20、最大100；`version_offset`；返回 `version_total` |
+| `DELETE /api/fsm/models/{id}` | JSON 中传当前最新的 `model_version_id`；删除自建案例及其版本与轨迹，成功返回 `{"deleted":true}` |
 | `POST /api/fsm/models/{id}/clarifications` | `model_version_id`、`clarifications`；创建新的待确认版本 |
 | `POST /api/fsm/models/{id}/confirm` | `model_version_id`、`accept_defaults`；仍有歧义时必须明确接受默认假设 |
 | `POST /api/simulations` | 已确认的 `model_version_id` |
@@ -182,6 +183,8 @@ uv run --locked pytest backend/tests/test_fsm_validation.py -q
 | `POST /api/simulations/{trace_id}/undo` | `expected_version` |
 | `GET /api/traces/{trace_id}` | 读取当前状态、版本及有效 `trace_logs` |
 | `POST /api/traces/{trace_id}/review` | `expected_version`；一次返回 `text`、`usage`、`trace_version` 等 JSON 字段 |
+
+删除自建案例时，从模型库打开该案例的最新版本，点击标题区「删除案例」，核对名称后确认。删除会作用于共享模型库，并移除该案例的所有版本与推演轨迹。经典案例受后端保护。确认期间若有人修订了该案例，先查看新版本，再确认是否删除。
 
 不配置 LLM 也能用三个案例验收确认与推演。PowerShell 7 示例（服务启动后）：
 
@@ -253,7 +256,7 @@ docker build "${args[@]}" --target web-prebuilt -t fsm-web:20261121-01 .
 
 ## 发布与运维
 
-应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261130-01`，HTTP演示配置，使用DeepSeek `deepseek-flash`。本次发布统一状态图非当前节点的配色，公网验证了三个经典案例的节点样式、推演、Undo及移动端，见[第13步验收记录](docs/reviews/step-13.md)。完整浅色版本及真实三个Agent验收见[第12步记录](docs/reviews/step-12.md)。生产口令与会话密钥保存在本地`.env.prod`及各服务器发布目录的`.env.prod`（0600）。SSH密码取自用户指定的`password`文件。
+应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261130-02`，HTTP演示配置，使用DeepSeek `deepseek-flash`。自建案例的删除及关联数据清理已通过公网验收，见[第14步记录](docs/reviews/step-14.md)。状态图配色、三个经典案例推演、Undo及移动端的验收见[第13步记录](docs/reviews/step-13.md)。真实三个Agent验收见[第12步记录](docs/reviews/step-12.md)。生产口令与会话密钥保存在本地`.env.prod`及各服务器发布目录的`.env.prod`（0600）。SSH密码取自用户指定的`password`文件。
 
 镜像在服务器验证后执行`docker save --output /opt/fsm/builds/fsm-<tag>.tar fsm-api:<tag> fsm-web:<tag>`，SFTP下载到`.artifacts`，本地只压缩：
 

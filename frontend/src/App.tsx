@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { StudioStore } from './store/studio'
+import { DeleteModelButton } from './components/DeleteModelButton'
 import { RuleEditor } from './pages/RuleEditor'
 import { SimulationPanel } from './pages/SimulationPanel'
 
@@ -245,6 +246,7 @@ export function App({ store: providedStore }: { store?: StudioStore }) {
                   ? '正在生成轨迹复盘，您仍可继续推演。'
                   : '工作台已就绪'}
             </div>
+            <div className="operation-notice" role="status">{state.notice}</div>
             {creating || !activeVersion || !selected ? (
               <RuleEditor
                 key="new"
@@ -267,11 +269,21 @@ export function App({ store: providedStore }: { store?: StudioStore }) {
                     <h1>{activeVersion.document.scene_name || '未命名模型'}</h1>
                     <p className="muted">{activeVersion.document.summary}</p>
                   </div>
-                  <span className={`badge ${activeVersion.status}`}>
-                    {activeVersion.status === 'confirmed'
-                      ? '规则已确认'
-                      : '等待人工确认'}
-                  </span>
+                  <div className="model-heading-actions">
+                    <span className={`badge ${activeVersion.status}`}>
+                      {activeVersion.status === 'confirmed'
+                        ? '规则已确认'
+                        : '等待人工确认'}
+                    </span>
+                    {selected.seed_key === null && !historical && (
+                      <DeleteModelButton
+                        key={activeVersion.id}
+                        name={activeVersion.document.scene_name || '未命名模型'}
+                        busy={!!busy}
+                        onDelete={() => void store.deleteModel(selected.id, activeVersion.id)}
+                      />
+                    )}
+                  </div>
                 </div>
                 {historical && (
                   <div className="notice">
@@ -369,6 +381,7 @@ const busyLabels: Record<string, string> = {
   generate: '正在分析规则与生成模型，请稍候…',
   revise: '正在根据反馈修订规则，请稍候…',
   confirm: '正在确认当前版本…',
+  delete: '正在删除案例…',
   start: '正在创建推演…',
   step: '正在校验事件…',
   undo: '正在撤销最近一次事件…',

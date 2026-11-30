@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from backend.app.api.contracts import (
     ClarificationRequest,
     ConfirmRequest,
+    DeleteModelRequest,
     EmptyRequest,
     GenerateRequest,
     LoginRequest,
@@ -194,6 +195,14 @@ async def confirm(model_id: str, body: ConfirmRequest, request: Request) -> dict
         body.model_version_id,
         body.accept_defaults,
     )
+
+
+@protected.delete("/fsm/models/{model_id}", tags=["models"])
+async def delete_model(model_id: str, body: DeleteModelRequest, request: Request) -> dict:
+    await run_in_threadpool(
+        request.app.state.repository.delete_model, model_id, body.model_version_id
+    )
+    return {"deleted": True}
 
 
 @protected.post("/simulations", status_code=201, tags=["simulations"])

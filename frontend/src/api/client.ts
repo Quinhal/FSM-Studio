@@ -47,13 +47,21 @@ const review: Check<Review> = (v): v is Review => object(v) && text(v.trace_id)
   && Object.values(v.usage).every(integer)
 const session: Check<{ authenticated: boolean }> = (v): v is { authenticated: boolean } =>
   object(v) && typeof v.authenticated === 'boolean'
+const deletion: Check<{ deleted: true }> = (v): v is { deleted: true } =>
+  object(v) && v.deleted === true
 
-async function request<T>(path: string, check: Check<T>, body?: unknown, timeout = 10000): Promise<T> {
+async function request<T>(
+  path: string,
+  check: Check<T>,
+  body?: unknown,
+  timeout = 10000,
+  method = body === undefined ? 'GET' : 'POST',
+): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
     const response = await fetch(`/api${path}`, {
-      method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin',
+      method, credentials: 'same-origin',
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal,
     })
@@ -86,6 +94,7 @@ export const api = {
   generate: (user_input: string, input_type: InputType) => request('/fsm/models', detail, { user_input, input_type }, 215000),
   revise: (modelId: string, model_version_id: string, clarifications: string) => request(`/fsm/models/${id(modelId)}/clarifications`, detail, { model_version_id, clarifications }, 215000),
   confirm: (modelId: string, model_version_id: string, accept_defaults: boolean) => request(`/fsm/models/${id(modelId)}/confirm`, detail, { model_version_id, accept_defaults }),
+  deleteModel: (modelId: string, model_version_id: string) => request(`/fsm/models/${id(modelId)}`, deletion, { model_version_id }, 10000, 'DELETE'),
   createSimulation: (model_version_id: string) => request('/simulations', trace, { model_version_id }),
   step: (traceId: string, event_id: string, expected_version: number) => request(`/simulations/${id(traceId)}/steps`, trace, { event_id, expected_version }),
   undo: (traceId: string, expected_version: number) => request(`/simulations/${id(traceId)}/undo`, trace, { expected_version }),

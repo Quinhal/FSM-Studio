@@ -221,6 +221,66 @@ test('部署三案例、图与真实轨迹、非法事件 Undo、刷新及移动
   await expect(page.locator('.react-flow__edge-path[style*="--graph-edge-active"]')).toHaveCount(0)
 })
 
+test('部署自建案例删除、关联轨迹清理与经典案例保护', async ({ page }, testInfo) => {
+  test.skip(process.env.FSM_DEPLOY_LIVE_LLM !== 'true', 'Creating a disposable model requires explicitly enabled real provider calls.')
+  test.setTimeout(300_000)
+  await selectCase(page, 'login_lock', '登录锁定')
+  await expect(page.getByRole('button', { name: '删除案例', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '＋ 新建模型', exact: true }).click()
+  await page.getByLabel('场景规则').fill('案例名「删除功能验收」。初始状态关闭，点击按钮时从关闭切到打开，再点击从打开切回关闭。只有这两个状态和这一个事件。')
+  const pending = page.waitForResponse(responseFor('POST', '/api/fsm/models'), { timeout: 220_000 })
+  await page.getByRole('button', { name: '生成状态机 →', exact: true }).click()
+  const created = await pending
+  expect(created.status()).toBe(201)
+  const model = await created.json() as ModelDetail
+  const path = `/api/fsm/models/${model.id}`
+  expect(model.seed_key).toBeNull()
+  try {
+    await testInfo.attach('disposable-model', {
+      body: JSON.stringify({ model_id: model.id, version_id: model.latest_version_id }),
+      contentType: 'application/json',
+    })
+    await ready(page)
+    const version = await ensureConfirmed(page, model)
+    const trace = await start(page)
+    await checkTrace(page, trace, version)
+    await testInfo.attach('disposable-trace', {
+      body: JSON.stringify({ trace_id: trace.trace_id }),
+      contentType: 'application/json',
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    const button = page.getByRole('button', { name: '删除案例', exact: true })
+    const dialog = page.getByRole('dialog', { name: /^删除案例「/ })
+    await button.click()
+    await expect(dialog).toContainText('历史版本和推演轨迹')
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    expect((await page.request.get(path)).status()).toBe(200)
+    await button.click()
+    const response = page.waitForResponse(responseFor('DELETE', path))
+    await dialog.getByRole('button', { name: '确认删除', exact: true }).click()
+    expect((await response).status()).toBe(200)
+    await expect(page.getByText('案例已删除。', { exact: true })).toBeVisible()
+    expect((await page.request.get(path)).status()).toBe(404)
+    expect((await page.request.get(`/api/traces/${trace.trace_id}`)).status()).toBe(404)
+    await page.reload()
+    await ready(page)
+    expect((await models(page)).items.some(item => item.id === model.id)).toBe(false)
+    await selectCase(page, 'login_lock', '登录锁定')
+    await expect(button).toHaveCount(0)
+  } finally {
+    // Clean up only this run's model, conditional on the version it created.
+    const remaining = await page.request.get(path)
+    if (remaining.ok()) {
+      const current = await remaining.json() as ModelDetail
+      expect([current.id, current.seed_key, current.latest_version_id]).toEqual([model.id, null, model.latest_version_id])
+      expect((await page.request.delete(path, { data: { model_version_id: model.latest_version_id } })).status()).toBe(200)
+    } else {
+      expect(remaining.status()).toBe(404)
+    }
+  }
+})
+
 test('未配置真实 LLM 时建模与复盘明确返回 503，不伪造成功', async ({ page }, testInfo) => {
   test.skip(process.env.FSM_DEPLOY_EXPECT_NO_LLM !== 'true', 'Only run this negative check when deployment explicitly has no LLM configuration.')
   testInfo.annotations.push({ type: 'limitation', description: '只验证未配置服务时的明确错误；真实LLM内容质量未验收' })

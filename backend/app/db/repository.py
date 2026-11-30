@@ -278,6 +278,34 @@ class Repository:
             )
             return self._get_model(connection, model_id)
 
+    def delete_model(self, model_id: str, version_id: str) -> None:
+        with self._transaction(write=True) as connection:
+            model = self._find(connection, "models", model_id)
+            if model["seed_key"] is not None:
+                raise AppError(409, "classic_model_protected", "经典案例不能删除。")
+            if model["latest_version_id"] != version_id:
+                raise AppError(409, "version_conflict", "模型已修订，请核对最新版本后再删除。")
+
+            # A trace points to its current node, and its nodes point back to it.
+            # Check the foreign keys together at commit, including discarded branches.
+            connection.execute("PRAGMA defer_foreign_keys = ON")
+            connection.execute(
+                """DELETE FROM trace_nodes WHERE trace_id IN (
+                    SELECT t.id FROM traces t
+                    JOIN model_versions v ON v.id = t.model_version_id
+                    WHERE v.model_id = ?
+                )""",
+                (model_id,),
+            )
+            connection.execute(
+                """DELETE FROM traces WHERE model_version_id IN (
+                    SELECT id FROM model_versions WHERE model_id = ?
+                )""",
+                (model_id,),
+            )
+            connection.execute("DELETE FROM model_versions WHERE model_id = ?", (model_id,))
+            connection.execute("DELETE FROM models WHERE id = ?", (model_id,))
+
     def create_simulation(self, model_version_id: str) -> dict:
         with self._transaction(write=True) as connection:
             version = self._find(connection, "model_versions", model_version_id)

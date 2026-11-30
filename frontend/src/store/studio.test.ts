@@ -31,6 +31,7 @@ function setup(value = model(), storage: Storage | null = null) {
     logout: vi.fn().mockResolvedValue({ authenticated: false }), listModels: vi.fn().mockResolvedValue({ items: [summary(value)], total: 1 }),
     getModel: vi.fn().mockResolvedValue(value), generate: vi.fn().mockResolvedValue(value), revise: vi.fn().mockResolvedValue(model('pending', 2)),
     confirm: vi.fn().mockResolvedValue(model()), createSimulation: vi.fn().mockResolvedValue(trace()),
+    deleteModel: vi.fn().mockResolvedValue({ deleted: true }),
     step: vi.fn().mockResolvedValue(trace(1)), undo: vi.fn().mockResolvedValue({ ...trace(), version: 2 }),
     getTrace: vi.fn().mockResolvedValue(trace(1)), review: vi.fn().mockResolvedValue({ trace_id: 'trace', model_version_id: 'v1', trace_version: 0, text: '复盘', usage: {} }),
   } satisfies StudioApi
@@ -38,6 +39,43 @@ function setup(value = model(), storage: Storage | null = null) {
 }
 
 describe('StudioStore authoritative flow', () => {
+  it('clears the deleted selection and its trace even if refreshing the library fails', async () => {
+    localStorage.clear()
+    const { store, client } = setup({ ...model(), seed_key: null }, localStorage)
+    await store.bootstrap()
+    await store.startSimulation()
+    client.listModels.mockRejectedValueOnce(new ApiError(0, 'network', '离线'))
+    await store.deleteModel('model', 'v1')
+    expect(client.deleteModel).toHaveBeenCalledExactlyOnceWith('model', 'v1')
+    expect(store.getSnapshot()).toMatchObject({ selected: null, activeVersion: null, trace: null, models: [], total: 0 })
+    expect(store.getSnapshot().error).toMatch(/案例已删除.*刷新列表/)
+    expect(localStorage.getItem(RESTORE_KEY)).toBeNull()
+  })
+  it('requires another confirmation after a concurrent revision', async () => {
+    const { store, client } = setup({ ...model(), seed_key: null })
+    await store.bootstrap()
+    client.deleteModel.mockRejectedValueOnce(new ApiError(409, 'version_conflict', '查看最新版本'))
+    client.getModel.mockResolvedValueOnce({ ...model('pending', 2), seed_key: null })
+    await store.deleteModel('model', 'v1')
+    expect(client.deleteModel).toHaveBeenCalledExactlyOnceWith('model', 'v1')
+    expect(store.getSnapshot().activeVersion?.id).toBe('v2')
+    expect(store.getSnapshot().error).toBe('查看最新版本')
+    await store.deleteModel('model', 'v1')
+    expect(client.deleteModel).toHaveBeenCalledTimes(1)
+  })
+  it('verifies a lost deletion response by reading the model without retrying the write', async () => {
+    localStorage.clear()
+    const { store, client } = setup({ ...model(), seed_key: null }, localStorage)
+    await store.bootstrap()
+    client.deleteModel.mockRejectedValueOnce(new ApiError(0, 'timeout', '超时'))
+    client.getModel.mockRejectedValueOnce(new ApiError(404, 'not_found', '不存在'))
+    client.listModels.mockResolvedValueOnce({ items: [], total: 0 })
+    await store.deleteModel('model', 'v1')
+    expect(client.deleteModel).toHaveBeenCalledTimes(1)
+    expect(client.getModel).toHaveBeenLastCalledWith('model')
+    expect(store.getSnapshot()).toMatchObject({ selected: null, total: 0, notice: '案例已删除。', error: null })
+    expect(localStorage.getItem(RESTORE_KEY)).toBeNull()
+  })
   it('restores session and first model; requires confirmation before simulation', async () => {
     const { store, client } = setup(model('pending'))
     await store.bootstrap()
@@ -184,7 +222,7 @@ describe('StudioStore authoritative flow', () => {
     expect(store.getSnapshot().error).toMatch(/模型已创建.*不要重复创建/)
     expect(client.generate).toHaveBeenCalledTimes(1)
   })
-  it('keeps missing restore identifiers and provides a model-library recovery message', async () => {
+  it('clears a deleted model restore identifier and provides a model-library recovery message', async () => {
     localStorage.clear()
     localStorage.setItem(RESTORE_KEY, JSON.stringify({ modelId: 'missing', traceId: 'old-trace' }))
     const { store, client } = setup(model(), localStorage)
@@ -194,7 +232,7 @@ describe('StudioStore authoritative flow', () => {
     expect(store.getSnapshot().models).toHaveLength(1)
     expect(store.getSnapshot().selected).toBeNull()
     expect(store.getSnapshot().error).toMatch(/从模型库重新选择/)
-    expect(JSON.parse(localStorage.getItem(RESTORE_KEY)!)).toEqual({ modelId: 'missing', traceId: 'old-trace' })
+    expect(localStorage.getItem(RESTORE_KEY)).toBeNull()
     await store.selectModel('model')
     expect(store.getSnapshot().activeVersion?.id).toBe('v1')
   })
