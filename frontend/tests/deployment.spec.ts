@@ -99,6 +99,14 @@ async function checkTrace(page: Page, trace: Trace, version: ModelVersion) {
   }
 }
 
+async function checkInactiveNodes(page: Page) {
+  const nodes = page.locator('.fsm-node:not(.fsm-node--active)')
+  for (const node of await nodes.all()) {
+    await expect(node).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expect(node).toHaveCSS('border-left', '1px solid rgb(119, 132, 154)')
+  }
+}
+
 async function checkLightTheme(page: Page, acceptedEdge = false) {
   // Assert served, browser-computed colors so stale dark assets cannot pass health checks alone.
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
@@ -107,6 +115,7 @@ async function checkLightTheme(page: Page, acceptedEdge = false) {
   await expect(page.locator('.fsm-node--active')).toHaveCSS('background-color', 'rgb(232, 246, 240)')
   await expect(page.locator('.fsm-node--active')).toHaveCSS('border-top-color', 'rgb(8, 117, 101)')
   await expect(page.locator('.current-state strong')).toHaveCSS('color', 'rgb(8, 117, 101)')
+  await checkInactiveNodes(page)
   if (acceptedEdge) {
     const edge = page.locator('.react-flow__edge-path[style*="--graph-edge-active"]')
     await expect(edge).toHaveCount(1)
@@ -163,7 +172,15 @@ test('部署三案例、图与真实轨迹、非法事件 Undo、刷新及移动
   for (const item of cases) {
     const model = await selectCase(page, item.seed, item.name)
     version = await ensureConfirmed(page, model)
+    await expect(page.locator('.fsm-node')).toHaveCount(version.document.states.length)
+    await expect(page.locator('.fsm-node--active')).toHaveCount(0)
+    await checkInactiveNodes(page)
+    if (item.seed === 'login_lock') {
+      await page.locator('.state-graph__canvas').screenshot({ path: testInfo.outputPath('deployment-neutral-nodes.png') })
+    }
     trace = await start(page)
+    await checkTrace(page, trace, version)
+    await checkLightTheme(page)
     trace = await action<Trace>(page, `/api/simulations/${trace.trace_id}/steps`, () =>
       page.getByRole('button', { name: new RegExp(`^${item.event} `) }).click())
     expect(trace.current_state).toBe(item.state)
@@ -196,6 +213,12 @@ test('部署三案例、图与真实轨迹、非法事件 Undo、刷新及移动
   await page.getByRole('button', { name: '放大状态图', exact: true }).click()
   await expect.poll(async () => (await page.locator('.fsm-node--active').boundingBox())!.width).toBeGreaterThan(beforeZoom)
   await page.locator('.state-graph__canvas').screenshot({ path: testInfo.outputPath('deployment-mobile-zoomed.png') })
+  trace = await action<Trace>(page, `/api/simulations/${trace.trace_id}/undo`, () =>
+    page.getByRole('button', { name: '撤销上一步（Undo）', exact: true }).click())
+  expect(trace.current_state).toBe(version!.document.initial_state)
+  await checkTrace(page, trace, version!)
+  await checkLightTheme(page)
+  await expect(page.locator('.react-flow__edge-path[style*="--graph-edge-active"]')).toHaveCount(0)
 })
 
 test('未配置真实 LLM 时建模与复盘明确返回 503，不伪造成功', async ({ page }, testInfo) => {

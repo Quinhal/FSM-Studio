@@ -39,7 +39,6 @@
   --graph-edge: #60728c;
   --graph-edge-active: var(--success);
   --graph-dot: #cbd5e1;
-  --graph-terminal: #6d55b2;
   --graph-shadow: 0 3px 12px #17243b0d;
   --graph-active-shadow: 0 0 0 3px #08756520;
 }

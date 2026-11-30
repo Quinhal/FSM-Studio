@@ -253,7 +253,7 @@ docker build "${args[@]}" --target web-prebuilt -t fsm-web:20261121-01 .
 
 ## 发布与运维
 
-本轮应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前浅色发布`20261123-01`，HTTP演示配置，使用DeepSeek `deepseek-flash`。2026-11-23部署后通过公网健康、浅色资产及样式核对、三个经典案例和真实三个Agent的浏览器验收，见[本轮发布验收](docs/reviews/step-12.md)；历史部署验收见[第8步记录](docs/reviews/step-08.md)。生产口令与会话密钥随机生成，保存在本地`.env.prod`及每个服务器发布目录的`.env.prod`（0600），不在README或Git输出。SSH密码来自用户指定的外部`password`文件，不上传服务器、不复用作应用口令。
+应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261130-01`，HTTP演示配置，使用DeepSeek `deepseek-flash`。本次发布统一状态图非当前节点的配色，公网验证了三个经典案例的节点样式、推演、Undo及移动端，见[第13步验收记录](docs/reviews/step-13.md)。完整浅色版本及真实三个Agent验收见[第12步记录](docs/reviews/step-12.md)。生产口令与会话密钥保存在本地`.env.prod`及各服务器发布目录的`.env.prod`（0600）。SSH密码取自用户指定的`password`文件。
 
 镜像在服务器验证后执行`docker save --output /opt/fsm/builds/fsm-<tag>.tar fsm-api:<tag> fsm-web:<tag>`，SFTP下载到`.artifacts`，本地只压缩：
 
