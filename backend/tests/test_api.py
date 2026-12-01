@@ -195,12 +195,17 @@ def test_session_is_hashed_persistent_and_expiring(settings):
         assert restarted.get("/api/auth/me", headers=headers).status_code == 401
 
 
-def test_login_attempts_are_bounded(api):
-    for _ in range(20):
+def test_login_attempts_are_bounded(api, monkeypatch):
+    now = 1_000.0
+    monkeypatch.setattr("backend.app.core.security.time", SimpleNamespace(monotonic=lambda: now))
+    for _ in range(50):
         assert api.client.post("/api/auth/login", json={"password": "wrong"}).status_code == 401
+    now += 59
     response = api.client.post("/api/auth/login", json={"password": "test-password"})
     assert response.status_code == 429
     assert response.json()["error"]["code"] == "login_rate_limited"
+    now += 1
+    login(api.client)
 
 
 def test_unconfigured_auth_keeps_health_public_but_fails_closed(settings):

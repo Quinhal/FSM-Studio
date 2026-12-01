@@ -168,6 +168,8 @@ uv run --locked pytest backend/tests/test_fsm_validation.py -q
 
 所有修改请求使用 `Content-Type: application/json`，退出也传 `{}`；除 health/login/logout 外均要求会话。请求错误统一为 `{"error":{"code":"...","message":"...","details":...}}`，不回显口令或上游错误正文。完整请求字段可查看 `/docs`。
 
+登录请求使用全站共享的 60 秒滑动窗口，最多 50 次。进入密码校验的成功和失败请求都计入，超额返回 `429 login_rate_limited`。
+
 | 方法与路径 | 请求/查询字段 |
 | --- | --- |
 | `POST /api/auth/login` | `password` |
@@ -256,7 +258,7 @@ docker build "${args[@]}" --target web-prebuilt -t fsm-web:20261121-01 .
 
 ## 发布与运维
 
-应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261130-02`，HTTP演示配置，使用DeepSeek `deepseek-flash`。自建案例的删除及关联数据清理已通过公网验收，见[第14步记录](docs/reviews/step-14.md)。状态图配色、三个经典案例推演、Undo及移动端的验收见[第13步记录](docs/reviews/step-13.md)。真实三个Agent验收见[第12步记录](docs/reviews/step-12.md)。生产口令与会话密钥保存在本地`.env.prod`及各服务器发布目录的`.env.prod`（0600）。SSH密码取自用户指定的`password`文件。
+应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261201-02`，使用 HTTP 演示配置与 DeepSeek `deepseek-flash`。登录口令更新与限速验收见[第15步记录](docs/reviews/step-15.md)。自建案例删除见[第14步记录](docs/reviews/step-14.md)，三个经典案例和状态图验收见[第13步记录](docs/reviews/step-13.md)，真实三个 Agent 验收见[第12步记录](docs/reviews/step-12.md)。生产口令与会话密钥保存在本地`.env.prod`及服务器对应发布目录的`.env.prod`（0600）。SSH密码取自用户指定的`password`文件。
 
 镜像在服务器验证后执行`docker save --output /opt/fsm/builds/fsm-<tag>.tar fsm-api:<tag> fsm-web:<tag>`，SFTP下载到`.artifacts`，本地只压缩：
 

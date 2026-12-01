@@ -35,6 +35,6 @@ class LoginLimiter:
         now = time.monotonic()
         while self.attempts and self.attempts[0] <= now - 60:
             self.attempts.popleft()
-        if len(self.attempts) >= 20:
+        if len(self.attempts) >= 50:
             raise AppError(429, "login_rate_limited", "登录请求过于频繁，请稍后重试。")
         self.attempts.append(now)
