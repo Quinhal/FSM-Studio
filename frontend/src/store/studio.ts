@@ -197,11 +197,11 @@ export class StudioStore {
     }
     return model
   }
-  private async recoverModel(modelId: string, epoch: number, original: unknown) {
+  private async recoverModel(modelId: string, epoch: number, original: unknown, preserveVersionId?: string) {
     if (original instanceof ApiError && original.status === 401) throw original
     try {
       const fresh = await this.client.getModel(modelId)
-      if (epoch === this.epoch) this.acceptModel(fresh)
+      if (epoch === this.epoch && fresh.latest_version_id !== preserveVersionId) this.acceptModel(fresh)
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) throw error
       throw new Error(`${message(original)} 当前模型同步失败，请重新选择模型。`)
@@ -224,6 +224,34 @@ export class StudioStore {
       const result = await this.client.confirm(model.id, model.latest_version_id, acceptDefaults)
       if (epoch === this.epoch) this.acceptModel(result)
     } catch (error) { await this.recoverModel(model.id, epoch, error) }
+  })
+  readVersionPage = async (modelId: string, offset: number) => {
+    const epoch = this.epoch
+    try {
+      return await this.client.getModel(modelId, offset)
+    } catch (error) {
+      if (epoch === this.epoch && error instanceof ApiError && error.status === 401) this.fail(error)
+      throw error
+    }
+  }
+  restoreVersion = async (modelId: string, baseVersionId: string, sourceVersionId: string) => this.run('restoreVersion', async epoch => {
+    const selected = this.state.selected
+    if (selected?.id !== modelId || selected.latest_version_id !== baseVersionId) {
+      throw new Error('已打开其他案例或版本，请重新选择要恢复的历史版本。')
+    }
+    try {
+      const result = await this.client.restoreVersion(modelId, baseVersionId, sourceVersionId)
+      if (epoch === this.epoch) {
+        this.acceptModel(result)
+        this.patch({ notice: '已恢复历史规则。请确认新版本后再推演。' })
+      }
+    } catch (error) {
+      if (error instanceof ApiError &&
+        (error.code === 'version_conflict' || error.status === 0 || error.status >= 500 || error.code === 'invalid_response')) {
+        return this.recoverModel(modelId, epoch, error, baseVersionId)
+      }
+      throw error
+    }
   })
   deleteModel = async (modelId: string, versionId: string) => this.run('delete', async epoch => {
     const model = this.requireLatest()

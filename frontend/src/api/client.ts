@@ -94,6 +94,7 @@ export const api = {
   generate: (user_input: string, input_type: InputType) => request('/fsm/models', detail, { user_input, input_type }, 215000),
   revise: (modelId: string, model_version_id: string, clarifications: string) => request(`/fsm/models/${id(modelId)}/clarifications`, detail, { model_version_id, clarifications }, 215000),
   confirm: (modelId: string, model_version_id: string, accept_defaults: boolean) => request(`/fsm/models/${id(modelId)}/confirm`, detail, { model_version_id, accept_defaults }),
+  restoreVersion: (modelId: string, model_version_id: string, source_version_id: string) => request(`/fsm/models/${id(modelId)}/restore`, detail, { model_version_id, source_version_id }),
   deleteModel: (modelId: string, model_version_id: string) => request(`/fsm/models/${id(modelId)}`, deletion, { model_version_id }, 10000, 'DELETE'),
   createSimulation: (model_version_id: string) => request('/simulations', trace, { model_version_id }),
   step: (traceId: string, event_id: string, expected_version: number) => request(`/simulations/${id(traceId)}/steps`, trace, { event_id, expected_version }),

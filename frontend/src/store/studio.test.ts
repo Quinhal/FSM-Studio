@@ -32,6 +32,7 @@ function setup(value = model(), storage: Storage | null = null) {
     getModel: vi.fn().mockResolvedValue(value), generate: vi.fn().mockResolvedValue(value), revise: vi.fn().mockResolvedValue(model('pending', 2)),
     confirm: vi.fn().mockResolvedValue(model()), createSimulation: vi.fn().mockResolvedValue(trace()),
     deleteModel: vi.fn().mockResolvedValue({ deleted: true }),
+    restoreVersion: vi.fn().mockResolvedValue(value),
     step: vi.fn().mockResolvedValue(trace(1)), undo: vi.fn().mockResolvedValue({ ...trace(), version: 2 }),
     getTrace: vi.fn().mockResolvedValue(trace(1)), review: vi.fn().mockResolvedValue({ trace_id: 'trace', model_version_id: 'v1', trace_version: 0, text: '复盘', usage: {} }),
   } satisfies StudioApi
@@ -39,6 +40,24 @@ function setup(value = model(), storage: Storage | null = null) {
 }
 
 describe('StudioStore authoritative flow', () => {
+  it('keeps the displayed trace if a failed rollback did not change the latest version', async () => {
+    localStorage.clear()
+    const current = model('confirmed', 2)
+    const { store, client } = setup({
+      ...current,
+      versions: [...current.versions, ...model().versions],
+    }, localStorage)
+    const active = { ...trace(), model_version_id: 'v2' }
+    client.createSimulation.mockResolvedValueOnce(active)
+    await store.bootstrap()
+    await store.startSimulation()
+    client.restoreVersion.mockRejectedValueOnce(new ApiError(503, 'database_busy', '请稍后重试'))
+    await store.restoreVersion('model', 'v2', 'v1')
+    expect(client.getModel).toHaveBeenLastCalledWith('model')
+    expect(store.getSnapshot().trace).toEqual(active)
+    expect(store.getSnapshot().error).toBe('请稍后重试')
+    expect(JSON.parse(localStorage.getItem(RESTORE_KEY)!)).toEqual({ modelId: 'model', traceId: 'trace' })
+  })
   it('clears the deleted selection and its trace even if refreshing the library fails', async () => {
     localStorage.clear()
     const { store, client } = setup({ ...model(), seed_key: null }, localStorage)

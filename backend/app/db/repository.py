@@ -262,6 +262,24 @@ class Repository:
             self._insert_version(connection, model_id, base["version"] + 1, document)
             return self._get_model(connection, model_id)
 
+    def restore_model(self, model_id: str, base_version_id: str, source_version_id: str) -> dict:
+        with self._transaction(write=True) as connection:
+            model = self._find(connection, "models", model_id)
+            if model["latest_version_id"] != base_version_id:
+                raise AppError(409, "version_conflict", "案例已更新，请查看最新版本后再回退。")
+            base = self._find(connection, "model_versions", base_version_id)
+            source = connection.execute(
+                "SELECT version, document FROM model_versions WHERE model_id = ? AND id = ?",
+                (model_id, source_version_id),
+            ).fetchone()
+            if source is None:
+                raise AppError(404, "not_found", "此案例下没有找到该版本。")
+            if source["version"] >= base["version"]:
+                raise AppError(409, "not_historical", "请选择早于最新版本的历史版本。")
+            document = FSMDocument.model_validate_json(source["document"])
+            self._insert_version(connection, model_id, base["version"] + 1, document)
+            return self._get_model(connection, model_id)
+
     def confirm_model(self, model_id: str, version_id: str, accept_defaults: bool) -> dict:
         with self._transaction(write=True) as connection:
             model = self._find(connection, "models", model_id)

@@ -59,6 +59,7 @@ Invoke-RestMethod http://127.0.0.1:5173/api/health
 1. 登录后选择经典案例，或点击“新建模型”输入自然语言/代码。未配置LLM也可使用三个案例推演；建模、修订和复盘缺配置时会显示错误，需显式重试。
 2. 状态图使用Dagre自动排版，可拖动或通过键盘调整节点；同一模型修订保留未变节点位置，重新排版按钮重算布局。适应画布包括返回边、自环及标签范围，文字规则提供列表和转移表。
 3. 在规则确认台选择歧义答案或填写反馈，可分批提交修订；新版本保持待确认。存在未提交反馈时不能直接确认旧规则。核对规则后勾选确认；有剩余歧义时还需明确接受默认假设。Warning不阻断确认。
+   要恢复旧规则时，点击案例标题旁的「历史版本」，选择旧版本并查看规则，再点击「恢复为新版本」。系统会追加一个待确认的版本，已有推演仍绑定原版本。
 4. 已确认版本可创建推演、触发事件和Undo。未定义事件仍可尝试，后端记录REJECTED且状态不变；Undo也能撤销该尝试。图中当前节点高亮，最近一步为成功转移时高亮对应边，轨迹列出有效路径。
 5. 推演写请求期间按钮禁用。失败或409后只重新读取真实轨迹，不自动重发；同步失败则暂停写入，点击“重新读取轨迹”恢复。新建推演保留旧记录，但当前界面切到新轨迹。
 6. 复盘为异步JSON，显示加载和可重试错误；推演改变后清除旧复盘并丢弃迟到结果。复盘文本安全渲染，不执行HTML。旧复盘请求未结束前不重复发送。
@@ -179,6 +180,7 @@ uv run --locked pytest backend/tests/test_fsm_validation.py -q
 | `GET /api/fsm/models/{id}` | `version_limit` 默认20、最大100；`version_offset`；返回 `version_total` |
 | `DELETE /api/fsm/models/{id}` | JSON 中传当前最新的 `model_version_id`；删除自建案例及其版本与轨迹，成功返回 `{"deleted":true}` |
 | `POST /api/fsm/models/{id}/clarifications` | `model_version_id`、`clarifications`；创建新的待确认版本 |
+| `POST /api/fsm/models/{id}/restore` | `model_version_id` 指当前最新版本，`source_version_id` 指同一案例的历史版本。返回追加新待确认版本后的模型详情 |
 | `POST /api/fsm/models/{id}/confirm` | `model_version_id`、`accept_defaults`；仍有歧义时必须明确接受默认假设 |
 | `POST /api/simulations` | 已确认的 `model_version_id` |
 | `POST /api/simulations/{trace_id}/steps` | `event_id`、`expected_version` |
@@ -258,7 +260,7 @@ docker build "${args[@]}" --target web-prebuilt -t fsm-web:20261121-01 .
 
 ## 发布与运维
 
-应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261201-02`，使用 HTTP 演示配置与 DeepSeek `deepseek-flash`。登录口令更新与限速验收见[第15步记录](docs/reviews/step-15.md)。自建案例删除见[第14步记录](docs/reviews/step-14.md)，三个经典案例和状态图验收见[第13步记录](docs/reviews/step-13.md)，真实三个 Agent 验收见[第12步记录](docs/reviews/step-12.md)。生产口令与会话密钥保存在本地`.env.prod`及服务器对应发布目录的`.env.prod`（0600）。SSH密码取自用户指定的`password`文件。
+应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261201-04`，使用 HTTP 演示配置与 DeepSeek `deepseek-flash`。历史版本恢复和宽屏适配见[第16步记录](docs/reviews/step-16.md)，登录限速见[第15步记录](docs/reviews/step-15.md)，自建案例删除见[第14步记录](docs/reviews/step-14.md)，真实三个 Agent 验收见[第12步记录](docs/reviews/step-12.md)。生产口令与会话密钥保存在本地`.env.prod`及服务器对应发布目录的`.env.prod`（0600）。SSH密码取自用户指定的`password`文件。
 
 镜像在服务器验证后执行`docker save --output /opt/fsm/builds/fsm-<tag>.tar fsm-api:<tag> fsm-web:<tag>`，SFTP下载到`.artifacts`，本地只压缩：
 

@@ -215,8 +215,10 @@ summary {
   top: 10px;
 }
 .app-shell {
-  max-width: 1680px;
-  margin: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 .app-header {
   background: var(--panel);
@@ -256,6 +258,7 @@ summary {
 .app-footer {
   display: flex;
   justify-content: space-between;
+  margin-top: auto;
   padding: 20px 32px;
   color: var(--muted);
   font-size: 12px;
@@ -330,9 +333,9 @@ summary {
   margin-top: 24px;
 }
 .studio-layout {
+  flex: 1;
   display: grid;
-  grid-template-columns: 252px minmax(0, 1fr);
-  min-height: 80vh;
+  grid-template-columns: clamp(252px, 14vw, 320px) minmax(0, 1fr);
 }
 .library {
   padding: 24px 18px;
@@ -466,10 +469,15 @@ summary {
 }
 .model-heading {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 20px;
   align-items: flex-start;
   margin: 12px 0 22px;
+}
+.model-heading > :first-child {
+  flex: 1 1 200px;
+  min-width: 0;
 }
 .model-heading p {
   max-width: 780px;
@@ -494,7 +502,8 @@ button.delete-model-confirm:hover:not(:disabled) {
   color: var(--danger);
   background: var(--danger-soft);
 }
-.delete-model-dialog {
+.delete-model-dialog,
+.version-history-dialog {
   width: min(440px, calc(100% - 32px));
   max-height: calc(100% - 32px);
   padding: 24px;
@@ -503,14 +512,39 @@ button.delete-model-confirm:hover:not(:disabled) {
   border: 1px solid var(--border);
   border-radius: 14px;
 }
-.delete-model-dialog::backdrop {
+.version-history-dialog {
+  width: min(560px, calc(100% - 32px));
+  overflow-wrap: anywhere;
+}
+.delete-model-dialog::backdrop,
+.version-history-dialog::backdrop {
   background: color-mix(in srgb, var(--text) 45%, transparent);
 }
-.delete-model-actions {
+.delete-model-actions,
+.version-history-actions,
+.version-history-pages {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
+}
+.version-history-actions,
+.version-history-pages,
+.version-preview {
+  margin-top: 16px;
+}
+.version-preview {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.version-preview p,
+.version-preview ul {
+  margin: 8px 0 0;
+}
+.version-preview ul {
+  padding-inline-start: 20px;
 }
 button.delete-model-confirm {
   background: var(--danger);

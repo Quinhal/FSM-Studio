@@ -7,6 +7,7 @@ import {
 } from 'react'
 import { StudioStore } from './store/studio'
 import { DeleteModelButton } from './components/DeleteModelButton'
+import { VersionHistory } from './components/VersionHistory'
 import { RuleEditor } from './pages/RuleEditor'
 import { SimulationPanel } from './pages/SimulationPanel'
 
@@ -275,6 +276,13 @@ export function App({ store: providedStore }: { store?: StudioStore }) {
                         ? '规则已确认'
                         : '等待人工确认'}
                     </span>
+                    <VersionHistory
+                      key={`history:${selected.latest_version_id}`}
+                      model={selected}
+                      busy={!!busy}
+                      readPage={(offset) => store.readVersionPage(selected.id, offset)}
+                      onRestore={(sourceId) => void store.restoreVersion(selected.id, selected.latest_version_id, sourceId)}
+                    />
                     {selected.seed_key === null && !historical && (
                       <DeleteModelButton
                         key={activeVersion.id}
@@ -381,6 +389,7 @@ const busyLabels: Record<string, string> = {
   generate: '正在分析规则与生成模型，请稍候…',
   revise: '正在根据反馈修订规则，请稍候…',
   confirm: '正在确认当前版本…',
+  restoreVersion: '正在恢复历史规则…',
   delete: '正在删除案例…',
   start: '正在创建推演…',
   step: '正在校验事件…',

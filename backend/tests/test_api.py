@@ -310,6 +310,75 @@ def test_generate_revise_confirm_and_old_trace_version_isolation(api):
     )
 
 
+def test_restore_appends_unconfirmed_copy_and_preserves_existing_trace(api):
+    login(api.client)
+    trace = start_trace(api.client)
+    model = model_for(api.client)
+    v1 = model["versions"][0]
+    base = f"/api/fsm/models/{model['id']}"
+    revised = api.client.post(
+        base + "/clarifications",
+        json={"model_version_id": v1["id"], "clarifications": "确定红灯启动"},
+    )
+    assert revised.status_code == 200
+    v2 = revised.json()["versions"][0]
+    assert v2["document"] != v1["document"]
+    calls = list(api.agents.calls)
+    restored = api.client.post(
+        base + "/restore", json={"model_version_id": v2["id"], "source_version_id": v1["id"]}
+    )
+    assert restored.status_code == 200
+    updated = restored.json()
+    assert updated["version_total"] == 3
+    v3 = updated["versions"][0]
+    assert v3["id"] == updated["latest_version_id"]
+    assert v3["version"] == 3
+    assert v3["document"] == v1["document"]
+    assert v3["status"] == "pending" and v3["confirmed_at"] is None
+    assert updated["versions"][1:] == [v2, v1]
+    assert api.agents.calls == calls
+    assert api.client.get(f"/api/traces/{trace['trace_id']}").json() == trace
+    assert (
+        api.client.post("/api/simulations", json={"model_version_id": v3["id"]}).status_code == 409
+    )
+    assert (
+        api.client.post(
+            base + "/confirm", json={"model_version_id": v3["id"], "accept_defaults": True}
+        ).status_code
+        == 200
+    )
+    assert (
+        api.client.post("/api/simulations", json={"model_version_id": v3["id"]}).status_code == 201
+    )
+
+
+def test_restore_rejects_stale_latest_and_versions_outside_the_case(api):
+    assert (
+        api.client.post(
+            "/api/fsm/models/model/restore",
+            json={"model_version_id": "current", "source_version_id": "old"},
+        ).status_code
+        == 401
+    )
+    login(api.client)
+    model = model_for(api.client)
+    other = model_for(api.client, "login_lock")
+    base = f"/api/fsm/models/{model['id']}"
+    current = model["latest_version_id"]
+    for latest, target, status, code in [
+        ("stale", current, 409, "version_conflict"),
+        (current, other["latest_version_id"], 404, "not_found"),
+        (current, current, 409, "not_historical"),
+    ]:
+        response = api.client.post(
+            base + "/restore", json={"model_version_id": latest, "source_version_id": target}
+        )
+        assert response.status_code == status
+        assert response.json()["error"]["code"] == code
+    assert api.client.get(base).json() == model
+    assert api.agents.calls == []
+
+
 def test_delete_protects_classic_models_and_rejects_cross_origin(api):
     login(api.client)
     model = model_for(api.client)

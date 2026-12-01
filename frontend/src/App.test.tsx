@@ -51,6 +51,7 @@ function setup(value = model(), restoredTrace?: Trace) {
     getModel: vi.fn().mockResolvedValue(value), generate: vi.fn().mockResolvedValue(value), revise: vi.fn().mockResolvedValue(model('pending', 2)),
     confirm: vi.fn().mockResolvedValue(model('confirmed')), createSimulation: vi.fn().mockResolvedValue(trace()),
     deleteModel: vi.fn().mockResolvedValue({ deleted: true }),
+    restoreVersion: vi.fn().mockResolvedValue(value),
     step: vi.fn().mockResolvedValue(trace(1)), undo: vi.fn().mockResolvedValue({ ...trace(), version: 2 }),
     getTrace: vi.fn().mockResolvedValue(restoredTrace ?? trace()),
     review: vi.fn().mockResolvedValue({ trace_id: 'trace', model_version_id: 'v1', trace_version: 0, text: '### 本次结论\n尚未触发事件。', usage: {} }),

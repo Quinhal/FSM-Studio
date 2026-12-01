@@ -17,6 +17,7 @@ from backend.app.api.contracts import (
     EmptyRequest,
     GenerateRequest,
     LoginRequest,
+    RestoreModelRequest,
     SimulationRequest,
     StepRequest,
     VersionRequest,
@@ -194,6 +195,16 @@ async def confirm(model_id: str, body: ConfirmRequest, request: Request) -> dict
         model_id,
         body.model_version_id,
         body.accept_defaults,
+    )
+
+
+@protected.post("/fsm/models/{model_id}/restore", tags=["models"])
+async def restore_model(model_id: str, body: RestoreModelRequest, request: Request) -> dict:
+    return await run_in_threadpool(
+        request.app.state.repository.restore_model,
+        model_id,
+        body.model_version_id,
+        body.source_version_id,
     )
 
 
