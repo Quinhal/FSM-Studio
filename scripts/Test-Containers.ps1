@@ -143,7 +143,7 @@ try {
     Assert-Condition ($configuration.services.api.environment.COOKIE_SECURE -eq 'false') 'Use a local EnvFile with COOKIE_SECURE=false for this HTTP acceptance script.'
     Assert-Condition ($configuration.services.api.environment.DATABASE_PATH -eq '/data/fsm.sqlite3') 'Container database path must be /data/fsm.sqlite3.'
     $password = [string]$configuration.services.api.environment.SHARED_PASSWORD
-    Assert-Condition ($password.Length -ge 8) 'A valid shared password is required in EnvFile.'
+    Assert-Condition ($password.Length -ge 7) 'A valid shared password is required in EnvFile.'
     Assert-Condition (!$configuration.services.api.build -and !$configuration.services.web.build) 'Compose must reference prebuilt images only.'
     $webPorts = @($configuration.services.web.ports | Where-Object { $_.target -eq 8080 })
     Assert-Condition ($webPorts.Count -eq 1) 'Expected one Web mapping for container port 8080.'

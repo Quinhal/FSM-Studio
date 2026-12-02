@@ -73,8 +73,8 @@ class Settings(BaseModel):
     @field_validator("shared_password")
     @classmethod
     def password_length(cls, value: str) -> str:
-        if value and (len(value) < 8 or len(value) > 256 or not value.strip()):
-            raise ValueError("SHARED_PASSWORD must contain 8 to 256 characters")
+        if value and (len(value) < 7 or len(value) > 256 or not value.strip()):
+            raise ValueError("SHARED_PASSWORD must contain 7 to 256 characters")
         return value
 
     @field_validator("session_secret")

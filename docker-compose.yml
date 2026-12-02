@@ -15,7 +15,7 @@ services:
     stop_grace_period: 100s
     environment:
       DATABASE_PATH: /data/fsm.sqlite3
-      SHARED_PASSWORD: ${SHARED_PASSWORD:?Set an 8-256 character shared password}
+      SHARED_PASSWORD: ${SHARED_PASSWORD:?Set a 7-256 character shared password}
       SESSION_SECRET: ${SESSION_SECRET:?Set a session secret of at least 32 characters}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-43200}

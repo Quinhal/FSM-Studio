@@ -28,7 +28,7 @@ npm --prefix frontend ci
 ```powershell
 . ./scripts/Enter-Dev.ps1
 Copy-Item .env.example .env # 仅首次执行；已有配置不要覆盖
-# 编辑 .env，填入 SHARED_PASSWORD（8–256字）及 SESSION_SECRET（至少32字）。
+# 编辑 .env，填入 SHARED_PASSWORD（7–256字）及 SESSION_SECRET（至少32字）。
 # 可用以下命令生成随机会话密钥，再写入本地 .env：
 [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 uv run --locked uvicorn backend.app.main:app --env-file .env --host 127.0.0.1 --port 8000 --reload --reload-dir backend

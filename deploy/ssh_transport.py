@@ -185,7 +185,7 @@ def main() -> int:
         ):
             raise ValueError("Production image tags must match the release tag")
         if (
-            len(config.get("SHARED_PASSWORD") or "") < 8
+            len(config.get("SHARED_PASSWORD") or "") < 7
             or len(config.get("SESSION_SECRET") or "") < 32
         ):
             raise ValueError("Production authentication configuration is incomplete")

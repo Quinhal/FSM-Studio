@@ -157,6 +157,17 @@ def test_cookie_flags_follow_transport_configuration(settings, secure, base_url,
         assert client.get("/api/auth/me").status_code == expected_me
 
 
+def test_seven_character_demo_password_supports_authenticated_session(settings):
+    values = settings.model_dump() | {"shared_password": "trial77"}
+    short_password_settings = Settings.model_validate(values)
+    with TestClient(create_app(short_password_settings, agents=StubAgents())) as client:
+        response = client.post("/api/auth/login", json={"password": "trial77"})
+        assert response.status_code == 200
+        assert client.get("/api/auth/me").json() == {"authenticated": True}
+        assert client.post("/api/auth/logout", json={}).status_code == 200
+        assert client.get("/api/auth/me").status_code == 401
+
+
 def test_wrong_password_login_rotation_logout_and_revocation(api):
     assert (
         api.client.post("/api/auth/login", json={"password": "wrong-password"}).status_code == 401
