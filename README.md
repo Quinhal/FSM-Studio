@@ -12,6 +12,8 @@
 
 以下命令在 `E:\school\PythonProject\Test\fsm-agent` 执行。每个新终端先加载环境脚本，将缓存、临时文件和测试输出定向到工作区内；脚本只影响当前进程，不修改全局配置。
 
+环境脚本同时为当前 PowerShell 与 Python 子进程启用 UTF-8，以免中文异常信息被错误解码。Windows 受限环境下，Python `tempfile.TemporaryDirectory` 可能创建当前进程不可访问的 POSIX `0700` 临时目录并在清理时触发 `WinError 5`；测试夹具应使用 `.tmp` 下继承工作区权限的普通目录。若其他工具仍报权限错误，先检查报错路径和该路径 ACL；不要递归修改整个工作区或系统临时目录的权限。
+
 ```powershell
 Set-Location E:\school\PythonProject\Test\fsm-agent
 . ./scripts/Enter-Dev.ps1
