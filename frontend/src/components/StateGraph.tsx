@@ -47,8 +47,9 @@ function TransitionEdgeView(props: EdgeProps<TransitionEdge>) {
     props.source === props.target, props.data?.lane ?? 0,
   )
   return <BaseEdge path={path} labelX={labelX} labelY={labelY} id={props.id} markerEnd={props.markerEnd} style={props.style}
-    label={props.label} labelStyle={{ fill: 'var(--text)', fontSize: 12 }}
-    labelBgStyle={{ fill: 'var(--panel)', fillOpacity: 0.96 }} labelBgPadding={[7, 5]} labelBgBorderRadius={5} />
+    label={props.label} labelStyle={{ fill: 'var(--text)', fontSize: 13, fontWeight: 600 }}
+    labelBgStyle={{ fill: 'var(--panel)', fillOpacity: 0.98, stroke: 'var(--border)', strokeWidth: 1 }}
+    labelBgPadding={[9, 6]} labelBgBorderRadius={6} />
 }
 
 const nodeTypes = { state: StateNodeView }
@@ -110,7 +111,8 @@ function GraphCanvas({ document, currentState, lastTransition }: StateGraphProps
   })), [nodes, currentState])
   const edges = useMemo(() => {
     const eventLabels = new Map(document.events.map((event) => [event.id, event.label]))
-    return routeTransitions(document.transitions).map(({ id, transition, lane }): TransitionEdge => {
+    const positions = new Map(nodes.map((node) => [node.data.state.id, node.position]))
+    return routeTransitions(document.transitions, positions, eventLabels).map(({ id, transition, lane }): TransitionEdge => {
       const active = lastTransition?.status === 'ACCEPTED'
         && lastTransition.source === transition.source && lastTransition.event === transition.event
         && lastTransition.target === transition.target
@@ -122,7 +124,7 @@ function GraphCanvas({ document, currentState, lastTransition }: StateGraphProps
         focusable: false, selectable: false, deletable: false, reconnectable: false,
       }
     })
-  }, [document, lastTransition])
+  }, [document, lastTransition, nodes])
   const stateLabels = new Map(document.states.map((state) => [state.id, state.label]))
   const eventLabels = new Map(document.events.map((event) => [event.id, event.label]))
 

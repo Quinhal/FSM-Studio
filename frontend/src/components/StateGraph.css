@@ -3,7 +3,7 @@
 .state-graph__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .state-graph__actions button { min-height: 44px; font-size: 13px; }
 .state-graph__hint { margin: 12px 0; color: var(--muted); font-size: 13px; }
-.state-graph__canvas { height: 430px; min-width: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.state-graph__canvas { height: 520px; min-width: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .state-graph .react-flow { --xy-background-color: var(--surface); }
 .fsm-node { width: 196px; height: 108px; padding: 12px 16px; border: 1px solid var(--control-border); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: var(--graph-shadow); }
 .fsm-node__meta { font-size: 11px; color: var(--muted); letter-spacing: .04em; }
@@ -26,4 +26,5 @@
 .state-graph caption { text-align: left; color: var(--muted); margin-bottom: 8px; }
 .state-graph th, .state-graph td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 .state-graph th { color: var(--muted); font-weight: 500; }
-@media (max-width: 600px) { .state-graph__canvas { height: 340px; } }
+@media (max-width: 900px) { .state-graph__canvas { height: 460px; } }
+@media (max-width: 600px) { .state-graph__canvas { height: 420px; } }

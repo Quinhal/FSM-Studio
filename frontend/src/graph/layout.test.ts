@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FSMDocument } from '../types/fsm'
-import { graphBounds, layoutStates, NODE_HEIGHT, NODE_WIDTH, routeTransitions, transitionPath } from './layout'
+import { graphBounds, layoutStates, NODE_HEIGHT, NODE_WIDTH, routeTransitions, transitionLabelSize, transitionPath } from './layout'
 
 function model(ids = ['red', 'green', 'yellow']): FSMDocument {
   return {
@@ -21,6 +21,21 @@ describe('FSM graph layout', () => {
     for (const node of result) {
       expect(Number.isFinite(node.position.x)).toBe(true)
       expect(Number.isFinite(node.position.y)).toBe(true)
+      for (const other of result.filter((entry) => entry !== node)) {
+        expect(Math.abs(node.position.x - other.position.x) >= NODE_WIDTH
+          || Math.abs(node.position.y - other.position.y) >= NODE_HEIGHT).toBe(true)
+      }
+    }
+  })
+
+  it('packs larger workflows into a readable grid without overlapping nodes', () => {
+    const document = model(Array.from({ length: 11 }, (_, index) => `state_${index}`))
+    const result = layoutStates(document)
+    const maxX = Math.max(...result.map(({ position }) => position.x))
+    const maxY = Math.max(...result.map(({ position }) => position.y))
+    expect(maxX).toBeLessThanOrEqual((NODE_WIDTH + 72) * 3)
+    expect(maxY).toBeLessThanOrEqual((NODE_HEIGHT + 72) * 2)
+    for (const node of result) {
       for (const other of result.filter((entry) => entry !== node)) {
         expect(Math.abs(node.position.x - other.position.x) >= NODE_WIDTH
           || Math.abs(node.position.y - other.position.y) >= NODE_HEIGHT).toBe(true)
@@ -71,13 +86,45 @@ describe('FSM graph layout', () => {
     expect(loops.every((edge) => edge.labelY < 0)).toBe(true)
   })
 
+  it('separates dense edge labels when a workflow has many exception branches', () => {
+    const document = model(Array.from({ length: 11 }, (_, index) => `state_${index}`))
+    document.events = [{ id: 'ok', label: '处理完成' }, { id: 'exception', label: '未捕获阶段异常' }]
+    document.transitions = document.states.slice(0, 10).map((state, index) => ({
+      source: state.id, event: index === 0 ? 'ok' : 'exception', target: document.states[index + 1].id, condition_note: '',
+    }))
+    document.transitions.push(...document.states.slice(2, 10).map((state) => ({
+      source: state.id, event: 'exception', target: 'state_10', condition_note: '',
+    })))
+    const states = layoutStates(document)
+    const positions = new Map(states.map(({ state, position }) => [state.id, position]))
+    const labels = new Map(document.events.map((event) => [event.id, event.label]))
+    const routes = routeTransitions(document.transitions, positions, labels)
+    const boxes: Array<{ x: number; y: number; width: number; height: number }> = []
+    for (const { transition, lane } of routes) {
+      const source = positions.get(transition.source)!
+      const target = positions.get(transition.target)!
+      const geometry = transitionPath(
+        { x: source.x + NODE_WIDTH, y: source.y + NODE_HEIGHT / 2 },
+        { x: target.x, y: target.y + NODE_HEIGHT / 2 },
+        transition.source === transition.target, lane,
+      )
+      const label = labels.get(transition.event)!
+      const box = { x: geometry.labelX, y: geometry.labelY, ...transitionLabelSize(label) }
+      expect(boxes.some((other) => Math.abs(box.x - other.x) < (box.width + other.width) / 2
+        && Math.abs(box.y - other.y) < (box.height + other.height) / 2)).toBe(false)
+      boxes.push(box)
+    }
+  })
+
   it('places nine self-loop labels outside the node with unique paths and includes them in fit bounds', () => {
     const document = model(['idle'])
     document.events = Array.from({ length: 9 }, (_, index) => ({ id: `e${index}`, label: `事件${index}` }))
     document.transitions = document.events.map((event) => ({ source: 'idle', target: 'idle', event: event.id, condition_note: '' }))
     const states = [{ state: document.states[0], position: { x: 0, y: 0 } }]
     const bounds = graphBounds(states, document)
-    const curves = routeTransitions(document.transitions).map(({ lane }) => transitionPath(
+    const positions = new Map(states.map(({ state, position }) => [state.id, position]))
+    const labels = new Map(document.events.map((event) => [event.id, event.label]))
+    const curves = routeTransitions(document.transitions, positions, labels).map(({ lane }) => transitionPath(
       { x: NODE_WIDTH, y: NODE_HEIGHT / 2 }, { x: 0, y: NODE_HEIGHT / 2 }, true, lane,
     ))
     expect(new Set(curves.map((curve) => curve.path)).size).toBe(9)
