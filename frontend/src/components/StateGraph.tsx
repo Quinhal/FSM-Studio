@@ -6,6 +6,11 @@ import {
 import '@xyflow/react/style.css'
 import type { FSMDocument, State } from '../types/fsm'
 import { graphBounds, layoutStates, NODE_HEIGHT, NODE_WIDTH, routeTransitions, transitionPath } from '../graph/layout'
+import {
+  buildReactFlowJson, convertSvgToPng, createEditableSvg, getGraphExportCooldownMs,
+  graphExportBaseName, prepareGraphDownload, resolveGraphExportTheme,
+  type ExportStateNode, type ExportTransitionEdge,
+} from '../graph/export'
 import './StateGraph.css'
 
 type StateNode = Node<{ state: State; active: boolean }, 'state'>
@@ -55,7 +60,7 @@ function TransitionEdgeView(props: EdgeProps<TransitionEdge>) {
 const nodeTypes = { state: StateNodeView }
 const edgeTypes = { transition: TransitionEdgeView }
 
-function GraphCanvas({ document, currentState, lastTransition }: StateGraphProps) {
+function GraphCanvas({ document, modelId, currentState, lastTransition }: StateGraphProps) {
   const hintId = useId()
   const canvas = useRef<HTMLDivElement | null>(null)
   const instance = useRef<ReactFlowInstance<StateNode, TransitionEdge> | null>(null)
@@ -68,6 +73,9 @@ function GraphCanvas({ document, currentState, lastTransition }: StateGraphProps
       ariaLabel: `${state.label}，${labels[state.type]}。${state.description}`,
     }))
   const [nodes, setNodes] = useState<StateNode[]>(() => makeNodes())
+  const [exportCooldownMs, setExportCooldownMs] = useState(() => getGraphExportCooldownMs())
+  const [exporting, setExporting] = useState(false)
+  const [exportStatus, setExportStatus] = useState('')
   const bounds = useMemo(() => graphBounds(nodes.map((node) => ({ state: node.data.state, position: node.position })), document), [nodes, document])
   const latestBounds = useRef(bounds)
   latestBounds.current = bounds
@@ -82,6 +90,12 @@ function GraphCanvas({ document, currentState, lastTransition }: StateGraphProps
     })
   }, [fitDrawing])
   useEffect(() => () => cancelAnimationFrame(fitFrame.current), [])
+  useEffect(() => {
+    const updateCooldown = () => setExportCooldownMs(getGraphExportCooldownMs())
+    updateCooldown()
+    const timer = window.setInterval(updateCooldown, 1000)
+    return () => window.clearInterval(timer)
+  }, [])
   useEffect(() => {
     if (previousDocument.current === document) return
     previousDocument.current = document
@@ -133,13 +147,67 @@ function GraphCanvas({ document, currentState, lastTransition }: StateGraphProps
     scheduleFit()
   }
 
+  async function exportGraph(format: 'json' | 'svg' | 'png') {
+    if (exporting) return
+    const initialCooldown = getGraphExportCooldownMs()
+    if (initialCooldown > 0) {
+      setExportCooldownMs(initialCooldown)
+      setExportStatus(`下载受限：每 60 秒只能下载一个状态图文件，请 ${Math.ceil(initialCooldown / 1000)} 秒后再试。`)
+      return
+    }
+
+    setExporting(true)
+    setExportStatus('正在准备状态图文件…')
+    try {
+      const snapshot = instance.current?.toObject()
+      const viewport = snapshot?.viewport ?? { x: 0, y: 0, zoom: 1 }
+      const exportNodes = visibleNodes as ExportStateNode[]
+      const exportEdges = edges as ExportTransitionEdge[]
+      const baseName = graphExportBaseName(document.scene_name)
+      const result = await prepareGraphDownload(async () => {
+        if (format === 'json') {
+          const data = buildReactFlowJson(document, modelId, exportNodes, exportEdges, viewport)
+          return { blob: new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' }), fileName: `${baseName}.reactflow.json` }
+        }
+        const svg = createEditableSvg(document, exportNodes, exportEdges, resolveGraphExportTheme(), currentState)
+        if (format === 'svg') {
+          return { blob: new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), fileName: `${baseName}.svg` }
+        }
+        return convertSvgToPng(svg, document.scene_name)
+      })
+      setExportCooldownMs(result.remainingMs)
+      if (!result.downloaded) {
+        setExportStatus(`下载受限：每 60 秒只能下载一个状态图文件，请 ${Math.ceil(result.remainingMs / 1000)} 秒后再试。`)
+        return
+      }
+      setExportStatus('文件已生成。每 60 秒只能下载一个状态图文件。')
+    } catch (error) {
+      setExportStatus(error instanceof Error ? `导出失败：${error.message}` : '导出失败，请稍后重试。')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return <section className="state-graph" aria-label="状态图">
     <div className="state-graph__heading">
       <div className="state-graph__actions">
         <button type="button" className="secondary" onClick={relayout}>重新排版</button>
         <button type="button" className="secondary" onClick={fitDrawing}>适应画布</button>
+        <button type="button" className="secondary" onClick={() => void exportGraph('json')} disabled={exportCooldownMs > 0 || exporting}>
+          导出 React Flow JSON
+        </button>
+        <button type="button" className="secondary" onClick={() => void exportGraph('svg')} disabled={exportCooldownMs > 0 || exporting}>
+          导出可编辑 SVG
+        </button>
+        <button type="button" className="secondary" onClick={() => void exportGraph('png')} disabled={exportCooldownMs > 0 || exporting}>
+          导出 PNG
+        </button>
       </div>
     </div>
+    {exportCooldownMs > 0 && <p className="state-graph__export-cooldown">
+      距离下次下载还需 {Math.ceil(exportCooldownMs / 1000)} 秒
+    </p>}
+    {exportStatus && <p className={`state-graph__export-status${exportStatus.startsWith('导出失败') ? ' is-error' : ''}`} role="status" aria-live="polite" aria-atomic="true">{exportStatus}</p>}
     <p id={hintId} className="state-graph__hint">拖动节点可调整位置，方向键也可移动选中的节点。青绿色粗线表示最近一次成功转移。</p>
     <div ref={canvas} className="state-graph__canvas" aria-describedby={hintId}>
       <ReactFlow<StateNode, TransitionEdge> nodes={visibleNodes} edges={edges}

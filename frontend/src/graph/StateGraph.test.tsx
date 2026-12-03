@@ -6,14 +6,17 @@ import { StateGraph } from '../components/StateGraph'
 
 interface TestNode {
   id: string
+  type?: string
   position: { x: number; y: number }
+  width?: number
+  height?: number
   data: { active: boolean; state: { id: string } }
 }
 interface TestFlowProps {
   nodes: TestNode[]
-  edges: { style: { stroke: string } }[]
+  edges: { style: { stroke: string }; label?: string }[]
   onNodesChange: (changes: { applyTo: (nodes: TestNode[]) => TestNode[] }) => void
-  onInit: (instance: { fitBounds: () => Promise<boolean> }) => void
+  onInit: (instance: { fitBounds: () => Promise<boolean>; toObject: () => { viewport: { x: number; y: number; zoom: number } } }) => void
   children: ReactNode
 }
 const flow = vi.hoisted(() => ({ current: null as TestFlowProps | null }))
@@ -78,6 +81,13 @@ describe('StateGraph integration', () => {
     expect(screen.getByText('等待开门', { exact: false })).toBeInTheDocument()
   })
 
+  it('exposes editable React Flow, SVG, and PNG downloads', () => {
+    render(<StateGraph document={model()} modelId="one" />)
+    expect(screen.getByRole('button', { name: '导出 React Flow JSON' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '导出可编辑 SVG' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '导出 PNG' })).toBeEnabled()
+  })
+
   it('refits changed viewport dimensions without relayout and disconnects on unmount', async () => {
     vi.useFakeTimers()
     let resize!: ResizeObserverCallback
@@ -90,16 +100,16 @@ describe('StateGraph integration', () => {
     const { unmount } = render(<StateGraph document={model()} modelId="one" />)
     const positions = structuredClone(flow.current!.nodes.map((node) => node.position))
     const fitBounds = vi.fn().mockResolvedValue(true)
-    act(() => flow.current!.onInit({ fitBounds }))
+    act(() => flow.current!.onInit({ fitBounds, toObject: () => ({ viewport: { x: 0, y: 0, zoom: 1 } }) }))
     const notify = (width: number) => resize(
       [{ contentRect: { width, height: 430 } }] as ResizeObserverEntry[], {} as ResizeObserver,
     )
-    await act(async () => { notify(340); await vi.runAllTimersAsync() })
+    await act(async () => { notify(340); await vi.advanceTimersByTimeAsync(100) })
     expect(fitBounds).toHaveBeenCalledTimes(1)
-    await act(async () => { notify(1065); await vi.runAllTimersAsync() })
+    await act(async () => { notify(1065); await vi.advanceTimersByTimeAsync(100) })
     expect(fitBounds).toHaveBeenCalledTimes(2)
     expect(fitBounds).toHaveBeenLastCalledWith(expect.objectContaining({ width: expect.any(Number), height: expect.any(Number) }), { padding: '32px', duration: 0 })
-    await act(async () => { notify(1065); await vi.runAllTimersAsync() })
+    await act(async () => { notify(1065); await vi.advanceTimersByTimeAsync(100) })
     expect(fitBounds).toHaveBeenCalledTimes(2)
     expect(flow.current!.nodes.map((node) => node.position)).toEqual(positions)
     unmount()

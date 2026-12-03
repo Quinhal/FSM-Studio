@@ -41,8 +41,8 @@ test.describe('HTTP 同源完整工作流', () => {
       await ready(page)
       const model = await (await page.request.get(`/api/fsm/models/${listing.items.find(model => model.seed_key === item.key)!.id}`)).json() as ModelDetail
       await expect(page.getByRole('heading', { name: item.name, exact: true })).toBeVisible()
-      await expect(page.getByRole('heading', { name: '先确认，再推演', exact: true })).toBeVisible()
-      await confirm(page, model)
+      await expect(page.getByRole('heading', { name: '交互推演', exact: true })).toBeVisible()
+      if (latest(model).status !== 'confirmed') await confirm(page, model)
       let trace = await start(page)
       trace = await step(page, trace, item.event)
       expect(trace.current_state).toBe(item.state)

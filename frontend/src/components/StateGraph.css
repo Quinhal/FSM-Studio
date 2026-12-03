@@ -2,6 +2,10 @@
 .state-graph__heading { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; align-items: center; }
 .state-graph__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .state-graph__actions button { min-height: 44px; font-size: 13px; }
+.state-graph__actions button:disabled { cursor: not-allowed; opacity: .58; }
+.state-graph__export-cooldown,
+.state-graph__export-status { margin: 8px 0; font-size: 13px; color: var(--muted); }
+.state-graph__export-status.is-error { color: var(--danger); }
 .state-graph__hint { margin: 12px 0; color: var(--muted); font-size: 13px; }
 .state-graph__canvas { height: 520px; min-width: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .state-graph .react-flow { --xy-background-color: var(--surface); }
