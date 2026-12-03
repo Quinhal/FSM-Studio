@@ -4,13 +4,13 @@
 
 | 案例 | 状态数 | 事件数 | 转移数 | 已核对组合数 |
 | --- | --- | --- | --- | --- |
-| SGBlog01 离线训练流程 | 11 | 12 | 20 | 143 |
-| SGBlog02 个性推荐降级 | 9 | 10 | 20 | 99 |
-| SGBlog03 前端评论交互 | 6 | 9 | 19 | 60 |
-| SGBlog04 友链审核 | 5 | 9 | 19 | 50 |
-| SGBlog05 分类管理展示 | 6 | 10 | 14 | 66 |
+| 离线训练流程 | 11 | 12 | 20 | 143 |
+| 个性推荐降级 | 9 | 10 | 20 | 99 |
+| 前端评论交互 | 6 | 9 | 19 | 60 |
+| 友链审核 | 5 | 9 | 19 | 50 |
+| 分类管理展示 | 6 | 10 | 14 | 66 |
 
-共 37 个状态、50 个事件、92 条转移。每个状态分别测试所有已知事件与一个未知事件，共 418 种组合，结果为 92 种通过、326 种拦截，逐项 Undo 恢复检查也已通过。
+案例显示名称已去除来源编号前缀，历史版本仍可追溯。共 37 个状态、50 个事件、92 条转移。每个状态分别测试所有已知事件与一个未知事件，共 418 种组合，结果为 92 种通过、326 种拦截，逐项 Undo 恢复检查也已通过。
 
 ## 使用方式与范围
 
@@ -30,7 +30,7 @@
 
 复杂状态图可使用放大和拖动，也可展开“查看文字规则”逐条阅读。新建一次推演会从该案例的初始阶段开始。
 
-## SGBlog01 离线训练流程
+## 离线训练流程
 
 - 抽取文章标签及行为，内容特征/协同/冷启动/用户排序/评估/写Redis/搜索索引，最后写SUCCESS日志。
 - 无文章显式写FAILED后结束，无行为只用内容和冷启动并跳过评估。普通异常未全局捕获，failed状态不保证FAILED日志。
@@ -63,7 +63,7 @@
 - recommendation-training/scripts/run_full_pipeline.py，main。
 - recommendation-training/recommender/export/job_log_writer.py，write_job_log。
 
-## SGBlog02 个性推荐降级
+## 个性推荐降级
 
 - 按个性化、分类、全局、实时榜顺序在原候选为空时降级，取2N候选并黑名单过滤、截N、过滤未发布再重排。
 - 最终得分0.85离线+0.15归一热度，过滤后空不再降级，可能不足N。前端personal API isToken:false，实际前端请求匿名。
@@ -98,7 +98,7 @@
 - framework/src/main/java/com/blog/service/impl/RecommendServiceImpl.java，personalRecommend/filterCandidates/enrichArticles。
 - front/blog-vue/src/api/article.js，personalRecommend。
 
-## SGBlog03 前端评论交互
+## 前端评论交互
 
 - 前端评论选择回复目标、取消、发送空内容提示、非空提交、成功清空并重新读取列表。
 - sendMsg未本地拦截访客，先请求后按401提示登录；发送失败保留正文及回复对象。
@@ -131,7 +131,7 @@
 - front/blog-vue/src/components/message.vue，respondMsg/sendMsg/removeRespond。
 - framework/src/main/java/com/blog/service/impl/CommentServiceImpl.java，addComment。
 
-## SGBlog04 友链审核
+## 友链审核
 
 - 管理员直接新增、编辑、改变友链状态，前台仅取status=0审核通过。
 - status=2未审核、1未通过。已通过友链可重新改状态。源码未提供访客提交友链申请接口。
@@ -163,7 +163,7 @@
 - admin/src/main/java/com/blog/controller/LinkController.java，add/edit/changeLinkStatus/delete。
 - framework/src/main/java/com/blog/service/impl/LinkServiceImpl.java，getAllLink/selectLinkPage。
 
-## SGBlog05 分类管理展示
+## 分类管理展示
 
 - 前台分类只显示有发布文章且启用的分类，作者下拉可取所有启用分类。管理员增改删，列表和导出按权限检查。
 - 展示/不展示为外部筛选结果事件。导出查询全部分类含停用，异常返回错误。删除未做文章引用占用校验。

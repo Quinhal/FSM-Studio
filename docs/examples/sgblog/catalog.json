@@ -3,7 +3,7 @@
   "selection": "有效转移数降序，相同时按状态数降序",
   "cases": [
     {
-      "name": "SGBlog01 离线训练流程",
+      "name": "离线训练流程",
       "rank": 1,
       "sources": [
         {
@@ -21,11 +21,11 @@
         "抽取文章标签及行为，内容特征/协同/冷启动/用户排序/评估/写Redis/搜索索引，最后写SUCCESS日志。",
         "无文章显式写FAILED后结束，无行为只用内容和冷启动并跳过评估。普通异常未全局捕获，failed状态不保证FAILED日志。"
       ],
-      "input": "场景名严格使用「SGBlog01 离线训练流程」。这是从SGBlog源码提取的独立业务阶段模拟。\n业务说明：抽取文章标签及行为，内容特征/协同/冷启动/用户排序/评估/写Redis/搜索索引，最后写SUCCESS日志。\n状态ID|中文标签|类型：\nstart|训练待运行|initial\nfeatures|构建内容特征|normal\nbehavior|行为衰减与协同|normal\nfallback|生成冷启动|normal\nranking|用户召回排序|normal\nevaluation|离线评估|normal\nexport|写推荐缓存|normal\nindex|构建搜索索引|normal\ndone|成功日志写入|terminal\nfailed|任务中止|terminal\nlogging|写成功任务日志|normal\n事件ID|中文标签：\nno_articles|抽取无文章\narticles|抽取到文章\nhas_behavior|有行为数据\nno_behavior|无行为数据\ncf_done|协同处理完成\nfallback_done|冷启动完成\nranking_done|用户推荐完成\nmetrics|评估完成或跳过\nredis_done|推荐缓存写完\nindex_done|索引完成或跳过\nexception|未捕获阶段异常\nlog_ok|成功日志已保存\n完整转移表，每行source event target：\nstart no_articles failed\nstart articles features\nfeatures has_behavior behavior\nfeatures no_behavior fallback\nbehavior cf_done fallback\nfallback fallback_done ranking\nranking ranking_done evaluation\nevaluation metrics export\nexport redis_done index\nindex index_done logging\nexport exception failed\nindex exception failed\nlogging log_ok done\nstart exception failed\nfeatures exception failed\nbehavior exception failed\nfallback exception failed\nranking exception failed\nevaluation exception failed\nlogging exception failed\n边界说明：抽取文章标签及行为，内容特征/协同/冷启动/用户排序/评估/写Redis/搜索索引，最后写SUCCESS日志。\n无文章显式写FAILED后结束，无行为只用内容和冷启动并跳过评估。普通异常未全局捕获，failed状态不保证FAILED日志。\n状态11个、事件12个、转移20条。初始状态和所有ID标签类型保持表中值。外部校验和异步结果通过事件给出，不执行表达式。各边界已按当前实现明确。不存在未解业务歧义，ambiguities为空。未列出的状态与事件组合全部拦截，不能新增、删除、改名状态或事件、不能新增业务检查。自环也必须保留，部分自环表示有记录的业务错误结果，具体看说明。summary简述该流程即可，状态description用15字内说明，condition_note可为空。",
+      "input": "场景名严格使用「离线训练流程」。这是从SGBlog源码提取的独立业务阶段模拟。\n业务说明：抽取文章标签及行为，内容特征/协同/冷启动/用户排序/评估/写Redis/搜索索引，最后写SUCCESS日志。\n状态ID|中文标签|类型：\nstart|训练待运行|initial\nfeatures|构建内容特征|normal\nbehavior|行为衰减与协同|normal\nfallback|生成冷启动|normal\nranking|用户召回排序|normal\nevaluation|离线评估|normal\nexport|写推荐缓存|normal\nindex|构建搜索索引|normal\ndone|成功日志写入|terminal\nfailed|任务中止|terminal\nlogging|写成功任务日志|normal\n事件ID|中文标签：\nno_articles|抽取无文章\narticles|抽取到文章\nhas_behavior|有行为数据\nno_behavior|无行为数据\ncf_done|协同处理完成\nfallback_done|冷启动完成\nranking_done|用户推荐完成\nmetrics|评估完成或跳过\nredis_done|推荐缓存写完\nindex_done|索引完成或跳过\nexception|未捕获阶段异常\nlog_ok|成功日志已保存\n完整转移表，每行source event target：\nstart no_articles failed\nstart articles features\nfeatures has_behavior behavior\nfeatures no_behavior fallback\nbehavior cf_done fallback\nfallback fallback_done ranking\nranking ranking_done evaluation\nevaluation metrics export\nexport redis_done index\nindex index_done logging\nexport exception failed\nindex exception failed\nlogging log_ok done\nstart exception failed\nfeatures exception failed\nbehavior exception failed\nfallback exception failed\nranking exception failed\nevaluation exception failed\nlogging exception failed\n边界说明：抽取文章标签及行为，内容特征/协同/冷启动/用户排序/评估/写Redis/搜索索引，最后写SUCCESS日志。\n无文章显式写FAILED后结束，无行为只用内容和冷启动并跳过评估。普通异常未全局捕获，failed状态不保证FAILED日志。\n状态11个、事件12个、转移20条。初始状态和所有ID标签类型保持表中值。外部校验和异步结果通过事件给出，不执行表达式。各边界已按当前实现明确。不存在未解业务歧义，ambiguities为空。未列出的状态与事件组合全部拦截，不能新增、删除、改名状态或事件、不能新增业务检查。自环也必须保留，部分自环表示有记录的业务错误结果，具体看说明。summary简述该流程即可，状态description用15字内说明，condition_note可为空。",
       "expected": {
         "is_valid_input": true,
         "rejection_reason": null,
-        "scene_name": "SGBlog01 离线训练流程",
+        "scene_name": "离线训练流程",
         "summary": "抽取文章标签及行为，内容特征/协同/冷启动/用户排序/评估/写Redis/搜索索引，最后写SUCCESS日志。",
         "initial_state": "start",
         "states": [
@@ -273,7 +273,7 @@
       "confirmed_document": {
         "is_valid_input": true,
         "rejection_reason": null,
-        "scene_name": "SGBlog01 离线训练流程",
+        "scene_name": "离线训练流程",
         "summary": "从训练待运行开始，抽取文章后按行为数据选择协同或冷启动，经排序、评估、写缓存与索引后写成功日志；无文章或异常则任务中止。",
         "initial_state": "start",
         "states": [
@@ -519,15 +519,17 @@
         "ambiguities": []
       },
       "server_model_id": "982c3bdc9ca3494b803d0729d499eadf",
-      "server_model_version_id": "973e3f519e064ab08af9c5a0e6fdd473",
-      "version": 2,
+      "server_model_version_id": "30784b054592430fbcbefe57577b3a73",
+      "version": 3,
       "combinations": 143,
       "accepted": 20,
       "rejected": 123,
-      "example_trace_id": "a4be74966beb473ea03f0745f77862ee"
+      "example_trace_id": "a4be74966beb473ea03f0745f77862ee",
+      "example_trace_model_version_id": "973e3f519e064ab08af9c5a0e6fdd473",
+      "verification_note": "业务图与已验证版本完全相同，本次仅移除案例名称前缀。"
     },
     {
-      "name": "SGBlog02 个性推荐降级",
+      "name": "个性推荐降级",
       "rank": 2,
       "sources": [
         {
@@ -547,11 +549,11 @@
         "原实现未捕获的依赖异常会终止请求，不能当成空候选或部分统计成功。",
         "匿名有分类使用anonymous_category进入category，匿名无分类使用anonymous_global进入global，两个入口均已实现。"
       ],
-      "input": "场景名严格使用「SGBlog02 个性推荐降级」。这是从SGBlog源码提取的独立业务阶段模拟。\n业务说明：按个性化、分类、全局、实时榜顺序在原候选为空时降级，取2N候选并黑名单过滤、截N、过滤未发布再重排。\n状态ID|中文标签|类型：\nstart|推荐请求|initial\npersonal|查询用户候选|normal\ncategory|查询分类兜底|normal\nglobal|查询全局兜底|normal\nhot|查询实时热榜|normal\nfilter|过滤重排|normal\ndone|推荐结果返回|terminal\nempty|空推荐返回|terminal\nfailed|请求异常终止|terminal\n事件ID|中文标签：\nlogged|请求携带登录用户\nanonymous_category|匿名有分类\nanonymous_global|匿名无分类\ncandidates|原候选非空\nno_category|候选空且无分类\nneed_category|用户候选空有分类\nempty_next|当前候选为空\nfiltered|过滤后有结果\nfiltered_empty|过滤后结果为空\nexception|未捕获依赖异常\n完整转移表，每行source event target：\nstart logged personal\nstart anonymous_category category\nstart anonymous_global global\npersonal candidates filter\npersonal need_category category\npersonal no_category global\ncategory candidates filter\ncategory empty_next global\nglobal candidates filter\nglobal empty_next hot\nhot candidates filter\nhot empty_next empty\nfilter filtered done\nfilter filtered_empty empty\nstart exception failed\npersonal exception failed\ncategory exception failed\nglobal exception failed\nhot exception failed\nfilter exception failed\n边界说明：按个性化、分类、全局、实时榜顺序在原候选为空时降级，取2N候选并黑名单过滤、截N、过滤未发布再重排。\n最终得分0.85离线+0.15归一热度，过滤后空不再降级，可能不足N。前端personal API isToken:false，实际前端请求匿名。\n原实现未捕获的依赖异常会终止请求，不能当成空候选或部分统计成功。\n状态9个、事件10个、转移20条。初始状态和所有ID标签类型保持表中值。外部校验和异步结果通过事件给出，不执行表达式。各边界已按当前实现明确。不存在未解业务歧义，ambiguities为空。未列出的状态与事件组合全部拦截，不能新增、删除、改名状态或事件、不能新增业务检查。自环也必须保留，部分自环表示有记录的业务错误结果，具体看说明。summary简述该流程即可，状态description用15字内说明，condition_note可为空。",
+      "input": "场景名严格使用「个性推荐降级」。这是从SGBlog源码提取的独立业务阶段模拟。\n业务说明：按个性化、分类、全局、实时榜顺序在原候选为空时降级，取2N候选并黑名单过滤、截N、过滤未发布再重排。\n状态ID|中文标签|类型：\nstart|推荐请求|initial\npersonal|查询用户候选|normal\ncategory|查询分类兜底|normal\nglobal|查询全局兜底|normal\nhot|查询实时热榜|normal\nfilter|过滤重排|normal\ndone|推荐结果返回|terminal\nempty|空推荐返回|terminal\nfailed|请求异常终止|terminal\n事件ID|中文标签：\nlogged|请求携带登录用户\nanonymous_category|匿名有分类\nanonymous_global|匿名无分类\ncandidates|原候选非空\nno_category|候选空且无分类\nneed_category|用户候选空有分类\nempty_next|当前候选为空\nfiltered|过滤后有结果\nfiltered_empty|过滤后结果为空\nexception|未捕获依赖异常\n完整转移表，每行source event target：\nstart logged personal\nstart anonymous_category category\nstart anonymous_global global\npersonal candidates filter\npersonal need_category category\npersonal no_category global\ncategory candidates filter\ncategory empty_next global\nglobal candidates filter\nglobal empty_next hot\nhot candidates filter\nhot empty_next empty\nfilter filtered done\nfilter filtered_empty empty\nstart exception failed\npersonal exception failed\ncategory exception failed\nglobal exception failed\nhot exception failed\nfilter exception failed\n边界说明：按个性化、分类、全局、实时榜顺序在原候选为空时降级，取2N候选并黑名单过滤、截N、过滤未发布再重排。\n最终得分0.85离线+0.15归一热度，过滤后空不再降级，可能不足N。前端personal API isToken:false，实际前端请求匿名。\n原实现未捕获的依赖异常会终止请求，不能当成空候选或部分统计成功。\n状态9个、事件10个、转移20条。初始状态和所有ID标签类型保持表中值。外部校验和异步结果通过事件给出，不执行表达式。各边界已按当前实现明确。不存在未解业务歧义，ambiguities为空。未列出的状态与事件组合全部拦截，不能新增、删除、改名状态或事件、不能新增业务检查。自环也必须保留，部分自环表示有记录的业务错误结果，具体看说明。summary简述该流程即可，状态description用15字内说明，condition_note可为空。",
       "expected": {
         "is_valid_input": true,
         "rejection_reason": null,
-        "scene_name": "SGBlog02 个性推荐降级",
+        "scene_name": "个性推荐降级",
         "summary": "推荐入口有三种：带登录用户先查个人候选；匿名且有分类直接查分类兜底；匿名且无分类直接查全局兜底。仅原候选为空时按分类、全局、实时榜继续降级，全部空则返回空列表。过滤后空不继续降级；依赖异常终止。",
         "initial_state": "start",
         "states": [
@@ -779,7 +781,7 @@
       "confirmed_document": {
         "is_valid_input": true,
         "rejection_reason": null,
-        "scene_name": "SGBlog02 个性推荐降级",
+        "scene_name": "个性推荐降级",
         "summary": "推荐入口有三种：带登录用户先查个人候选；匿名但有分类直接查分类兜底；匿名且无分类直接查全局兜底。仅当原候选为空时，才按分类、全局、实时榜顺序继续降级，全部为空则返回空列表。过滤后为空不继续降级；依赖异常直接终止。",
         "initial_state": "start",
         "states": [
@@ -1005,15 +1007,17 @@
         "ambiguities": []
       },
       "server_model_id": "7d60280bc3274891a3c82cad10ef862e",
-      "server_model_version_id": "403ea1f32a89486491fa20a3500fe9a3",
-      "version": 2,
+      "server_model_version_id": "7a527696888f4c2197abb8aa6f0bdb1b",
+      "version": 3,
       "combinations": 99,
       "accepted": 20,
       "rejected": 79,
-      "example_trace_id": "7a069caf7f464a8c89cc2bd0d390490d"
+      "example_trace_id": "7a069caf7f464a8c89cc2bd0d390490d",
+      "example_trace_model_version_id": "403ea1f32a89486491fa20a3500fe9a3",
+      "verification_note": "业务图与已验证版本完全相同，本次仅移除案例名称前缀。"
     },
     {
-      "name": "SGBlog03 前端评论交互",
+      "name": "前端评论交互",
       "rank": 3,
       "sources": [
         {
@@ -1032,11 +1036,11 @@
         "sendMsg未本地拦截访客，先请求后按401提示登录；发送失败保留正文及回复对象。",
         "接口保存与前端交互分开建模，前端可见性条件不能当作服务端权限保证。"
       ],
-      "input": "场景名严格使用「SGBlog03 前端评论交互」。这是从SGBlog源码提取的独立业务阶段模拟。\n业务说明：前端评论选择回复目标、取消、发送空内容提示、非空提交、成功清空并重新读取列表。\n状态ID|中文标签|类型：\nview|评论区|initial\nreply|已选择回复对象|normal\nroot_sending|根评论请求中|normal\nreply_sending|回复请求中|normal\ndone|发送完成刷新|normal\nlogin|提示登录|normal\n事件ID|中文标签：\nchoose|选择回复对象\ncancel|取消回复\nguest|未登录请求返回401\nblank|空内容发送\npost|非空发起请求\nsuccess|发送成功清理表单\nerror|发送失败\nmore|加载更多评论\nchoose_guest|访客点击回复\n完整转移表，每行source event target：\nview choose reply\nreply cancel view\nroot_sending guest login\nreply_sending guest login\nview blank view\nreply blank reply\nview post root_sending\nreply post reply_sending\nroot_sending success done\nreply_sending success done\nroot_sending error view\nreply_sending error reply\ndone more view\nview choose_guest login\ndone choose reply\ndone post root_sending\ndone blank done\nview more view\nreply more reply\n边界说明：前端评论选择回复目标、取消、发送空内容提示、非空提交、成功清空并重新读取列表。\nsendMsg未本地拦截访客，先请求后按401提示登录；发送失败保留正文及回复对象。\n接口保存与前端交互分开建模，前端可见性条件不能当作服务端权限保证。\n状态6个、事件9个、转移19条。初始状态和所有ID标签类型保持表中值。外部校验和异步结果通过事件给出，不执行表达式。各边界已按当前实现明确。不存在未解业务歧义，ambiguities为空。未列出的状态与事件组合全部拦截，不能新增、删除、改名状态或事件、不能新增业务检查。自环也必须保留，部分自环表示有记录的业务错误结果，具体看说明。summary简述该流程即可，状态description用15字内说明，condition_note可为空。",
+      "input": "场景名严格使用「前端评论交互」。这是从SGBlog源码提取的独立业务阶段模拟。\n业务说明：前端评论选择回复目标、取消、发送空内容提示、非空提交、成功清空并重新读取列表。\n状态ID|中文标签|类型：\nview|评论区|initial\nreply|已选择回复对象|normal\nroot_sending|根评论请求中|normal\nreply_sending|回复请求中|normal\ndone|发送完成刷新|normal\nlogin|提示登录|normal\n事件ID|中文标签：\nchoose|选择回复对象\ncancel|取消回复\nguest|未登录请求返回401\nblank|空内容发送\npost|非空发起请求\nsuccess|发送成功清理表单\nerror|发送失败\nmore|加载更多评论\nchoose_guest|访客点击回复\n完整转移表，每行source event target：\nview choose reply\nreply cancel view\nroot_sending guest login\nreply_sending guest login\nview blank view\nreply blank reply\nview post root_sending\nreply post reply_sending\nroot_sending success done\nreply_sending success done\nroot_sending error view\nreply_sending error reply\ndone more view\nview choose_guest login\ndone choose reply\ndone post root_sending\ndone blank done\nview more view\nreply more reply\n边界说明：前端评论选择回复目标、取消、发送空内容提示、非空提交、成功清空并重新读取列表。\nsendMsg未本地拦截访客，先请求后按401提示登录；发送失败保留正文及回复对象。\n接口保存与前端交互分开建模，前端可见性条件不能当作服务端权限保证。\n状态6个、事件9个、转移19条。初始状态和所有ID标签类型保持表中值。外部校验和异步结果通过事件给出，不执行表达式。各边界已按当前实现明确。不存在未解业务歧义，ambiguities为空。未列出的状态与事件组合全部拦截，不能新增、删除、改名状态或事件、不能新增业务检查。自环也必须保留，部分自环表示有记录的业务错误结果，具体看说明。summary简述该流程即可，状态description用15字内说明，condition_note可为空。",
       "expected": {
         "is_valid_input": true,
         "rejection_reason": null,
-        "scene_name": "SGBlog03 前端评论交互",
+        "scene_name": "前端评论交互",
         "summary": "前端评论选择回复目标、取消、发送空内容提示、非空提交、成功清空并重新读取列表。",
         "initial_state": "view",
         "states": [
@@ -1236,7 +1240,7 @@
       "confirmed_document": {
         "is_valid_input": true,
         "rejection_reason": null,
-        "scene_name": "SGBlog03 前端评论交互",
+        "scene_name": "前端评论交互",
         "summary": "前端评论在评论区与回复态间切换，发起根评论或回复请求，按401、成功或失败结果流转，并支持完成态继续操作。",
         "initial_state": "view",
         "states": [
@@ -1434,15 +1438,17 @@
         "ambiguities": []
       },
       "server_model_id": "733185f8064344dcbdcbf38bf62fca84",
-      "server_model_version_id": "62b980eb0e934dcda1ef65902d4a6fc8",
-      "version": 1,
+      "server_model_version_id": "24a6558b8e034bb0a1b7dfa8461c957e",
+      "version": 2,
       "combinations": 60,
       "accepted": 19,
       "rejected": 41,
-      "example_trace_id": "d22d14a4c25d4ed8bef0e69ecdeab16f"
+      "example_trace_id": "d22d14a4c25d4ed8bef0e69ecdeab16f",
+      "example_trace_model_version_id": "62b980eb0e934dcda1ef65902d4a6fc8",
+      "verification_note": "业务图与已验证版本完全相同，本次仅移除案例名称前缀。"
     },
     {
-      "name": "SGBlog04 友链审核",
+      "name": "友链审核",
       "rank": 4,
       "sources": [
         {
@@ -1460,11 +1466,11 @@
         "管理员直接新增、编辑、改变友链状态，前台仅取status=0审核通过。",
         "status=2未审核、1未通过。已通过友链可重新改状态。源码未提供访客提交友链申请接口。"
       ],
-      "input": "场景名严格使用「SGBlog04 友链审核」。这是从SGBlog源码提取的独立业务阶段模拟。\n业务说明：管理员直接新增、编辑、改变友链状态，前台仅取status=0审核通过。\n状态ID|中文标签|类型：\nnew|友链待新增|initial\npending|未审核|normal\napproved|审核通过|normal\nrejected|审核未通过|normal\ndeleted|友链已删除|terminal\n事件ID|中文标签：\nadd_pending|新增未审核\nadd_approved|新增已通过\napprove|改为审核通过\nreject|改为未通过\npend|改为未审核\nedit|编辑友链\npublic|查询前台友链\nremove|删除友链\nadd_rejected|新增未通过友链\n完整转移表，每行source event target：\nnew add_pending pending\nnew add_approved approved\npending approve approved\npending reject rejected\napproved reject rejected\napproved pend pending\nrejected approve approved\nrejected pend pending\npending edit pending\napproved edit approved\nrejected edit rejected\napproved public approved\npending remove deleted\napproved remove deleted\nrejected remove deleted\nnew add_rejected rejected\npending pend pending\napproved approve approved\nrejected reject rejected\n边界说明：管理员直接新增、编辑、改变友链状态，前台仅取status=0审核通过。\nstatus=2未审核、1未通过。已通过友链可重新改状态。源码未提供访客提交友链申请接口。\n状态5个、事件9个、转移19条。初始状态和所有ID标签类型保持表中值。外部校验和异步结果通过事件给出，不执行表达式。各边界已按当前实现明确。不存在未解业务歧义，ambiguities为空。未列出的状态与事件组合全部拦截，不能新增、删除、改名状态或事件、不能新增业务检查。自环也必须保留，部分自环表示有记录的业务错误结果，具体看说明。summary简述该流程即可，状态description用15字内说明，condition_note可为空。",
+      "input": "场景名严格使用「友链审核」。这是从SGBlog源码提取的独立业务阶段模拟。\n业务说明：管理员直接新增、编辑、改变友链状态，前台仅取status=0审核通过。\n状态ID|中文标签|类型：\nnew|友链待新增|initial\npending|未审核|normal\napproved|审核通过|normal\nrejected|审核未通过|normal\ndeleted|友链已删除|terminal\n事件ID|中文标签：\nadd_pending|新增未审核\nadd_approved|新增已通过\napprove|改为审核通过\nreject|改为未通过\npend|改为未审核\nedit|编辑友链\npublic|查询前台友链\nremove|删除友链\nadd_rejected|新增未通过友链\n完整转移表，每行source event target：\nnew add_pending pending\nnew add_approved approved\npending approve approved\npending reject rejected\napproved reject rejected\napproved pend pending\nrejected approve approved\nrejected pend pending\npending edit pending\napproved edit approved\nrejected edit rejected\napproved public approved\npending remove deleted\napproved remove deleted\nrejected remove deleted\nnew add_rejected rejected\npending pend pending\napproved approve approved\nrejected reject rejected\n边界说明：管理员直接新增、编辑、改变友链状态，前台仅取status=0审核通过。\nstatus=2未审核、1未通过。已通过友链可重新改状态。源码未提供访客提交友链申请接口。\n状态5个、事件9个、转移19条。初始状态和所有ID标签类型保持表中值。外部校验和异步结果通过事件给出，不执行表达式。各边界已按当前实现明确。不存在未解业务歧义，ambiguities为空。未列出的状态与事件组合全部拦截，不能新增、删除、改名状态或事件、不能新增业务检查。自环也必须保留，部分自环表示有记录的业务错误结果，具体看说明。summary简述该流程即可，状态description用15字内说明，condition_note可为空。",
       "expected": {
         "is_valid_input": true,
         "rejection_reason": null,
-        "scene_name": "SGBlog04 友链审核",
+        "scene_name": "友链审核",
         "summary": "管理员直接新增、编辑、改变友链状态，前台仅取status=0审核通过。",
         "initial_state": "new",
         "states": [
@@ -1658,7 +1664,7 @@
       "confirmed_document": {
         "is_valid_input": true,
         "rejection_reason": null,
-        "scene_name": "SGBlog04 友链审核",
+        "scene_name": "友链审核",
         "summary": "管理员可新增、编辑、审核、改状态和删除友链，前台仅查询审核通过的友链。",
         "initial_state": "new",
         "states": [
@@ -1850,15 +1856,17 @@
         "ambiguities": []
       },
       "server_model_id": "15f0a32ea4f4419ea3f7df726b50e715",
-      "server_model_version_id": "d536c112956c486c87c93e4134181017",
-      "version": 1,
+      "server_model_version_id": "fbb9abdb811c4679ba26f1d315f24cff",
+      "version": 2,
       "combinations": 50,
       "accepted": 19,
       "rejected": 31,
-      "example_trace_id": "7d2cc12e9aff4cb6a29aea0bc1705544"
+      "example_trace_id": "7d2cc12e9aff4cb6a29aea0bc1705544",
+      "example_trace_model_version_id": "d536c112956c486c87c93e4134181017",
+      "verification_note": "业务图与已验证版本完全相同，本次仅移除案例名称前缀。"
     },
     {
-      "name": "SGBlog05 分类管理展示",
+      "name": "分类管理展示",
       "rank": 5,
       "sources": [
         {
@@ -1876,11 +1884,11 @@
         "前台分类只显示有发布文章且启用的分类，作者下拉可取所有启用分类。管理员增改删，列表和导出按权限检查。",
         "展示/不展示为外部筛选结果事件。导出查询全部分类含停用，异常返回错误。删除未做文章引用占用校验。"
       ],
-      "input": "场景名严格使用「SGBlog05 分类管理展示」。这是从SGBlog源码提取的独立业务阶段模拟。\n业务说明：前台分类只显示有发布文章且启用的分类，作者下拉可取所有启用分类。管理员增改删，列表和导出按权限检查。\n状态ID|中文标签|类型：\nnone|分类待创建|initial\nenabled|分类启用|normal\ndisabled|分类停用|normal\nremoved|分类已删除|terminal\nexported|分类已导出|terminal\nexport_failed|导出失败|terminal\n事件ID|中文标签：\ncreate|新增分类\nedit|编辑分类\ndisable|改为停用\nenable|改为启用\npublished_articles|存在发布文章展示\nno_articles|无发布文章不展示\nremove|删除分类\nexport_ok|导出全部分类成功\nexport_error|导出异常\ncreate_disabled|直接新增停用分类\n完整转移表，每行source event target：\nnone create enabled\nenabled edit enabled\ndisabled edit disabled\nenabled disable disabled\ndisabled enable enabled\nenabled published_articles enabled\nenabled no_articles enabled\nenabled remove removed\ndisabled remove removed\nenabled export_ok exported\ndisabled export_ok exported\nenabled export_error export_failed\nnone create_disabled disabled\ndisabled export_error export_failed\n边界说明：前台分类只显示有发布文章且启用的分类，作者下拉可取所有启用分类。管理员增改删，列表和导出按权限检查。\n展示/不展示为外部筛选结果事件。导出查询全部分类含停用，异常返回错误。删除未做文章引用占用校验。\n状态6个、事件10个、转移14条。初始状态和所有ID标签类型保持表中值。外部校验和异步结果通过事件给出，不执行表达式。各边界已按当前实现明确。不存在未解业务歧义，ambiguities为空。未列出的状态与事件组合全部拦截，不能新增、删除、改名状态或事件、不能新增业务检查。自环也必须保留，部分自环表示有记录的业务错误结果，具体看说明。summary简述该流程即可，状态description用15字内说明，condition_note可为空。",
+      "input": "场景名严格使用「分类管理展示」。这是从SGBlog源码提取的独立业务阶段模拟。\n业务说明：前台分类只显示有发布文章且启用的分类，作者下拉可取所有启用分类。管理员增改删，列表和导出按权限检查。\n状态ID|中文标签|类型：\nnone|分类待创建|initial\nenabled|分类启用|normal\ndisabled|分类停用|normal\nremoved|分类已删除|terminal\nexported|分类已导出|terminal\nexport_failed|导出失败|terminal\n事件ID|中文标签：\ncreate|新增分类\nedit|编辑分类\ndisable|改为停用\nenable|改为启用\npublished_articles|存在发布文章展示\nno_articles|无发布文章不展示\nremove|删除分类\nexport_ok|导出全部分类成功\nexport_error|导出异常\ncreate_disabled|直接新增停用分类\n完整转移表，每行source event target：\nnone create enabled\nenabled edit enabled\ndisabled edit disabled\nenabled disable disabled\ndisabled enable enabled\nenabled published_articles enabled\nenabled no_articles enabled\nenabled remove removed\ndisabled remove removed\nenabled export_ok exported\ndisabled export_ok exported\nenabled export_error export_failed\nnone create_disabled disabled\ndisabled export_error export_failed\n边界说明：前台分类只显示有发布文章且启用的分类，作者下拉可取所有启用分类。管理员增改删，列表和导出按权限检查。\n展示/不展示为外部筛选结果事件。导出查询全部分类含停用，异常返回错误。删除未做文章引用占用校验。\n状态6个、事件10个、转移14条。初始状态和所有ID标签类型保持表中值。外部校验和异步结果通过事件给出，不执行表达式。各边界已按当前实现明确。不存在未解业务歧义，ambiguities为空。未列出的状态与事件组合全部拦截，不能新增、删除、改名状态或事件、不能新增业务检查。自环也必须保留，部分自环表示有记录的业务错误结果，具体看说明。summary简述该流程即可，状态description用15字内说明，condition_note可为空。",
       "expected": {
         "is_valid_input": true,
         "rejection_reason": null,
-        "scene_name": "SGBlog05 分类管理展示",
+        "scene_name": "分类管理展示",
         "summary": "前台分类只显示有发布文章且启用的分类，作者下拉可取所有启用分类。管理员增改删，列表和导出按权限检查。",
         "initial_state": "none",
         "states": [
@@ -2054,7 +2062,7 @@
       "confirmed_document": {
         "is_valid_input": true,
         "rejection_reason": null,
-        "scene_name": "SGBlog05 分类管理展示",
+        "scene_name": "分类管理展示",
         "summary": "分类由创建、启停、删除及导出结果驱动，前台展示按启用且有发布文章筛选。",
         "initial_state": "none",
         "states": [
@@ -2226,12 +2234,14 @@
         "ambiguities": []
       },
       "server_model_id": "bd82eac979c9410e9384cfcfeec5da89",
-      "server_model_version_id": "619f4be9992440e69bbdb18c429fe482",
-      "version": 1,
+      "server_model_version_id": "2e7daf0d8adc45d09815d0ce6524045d",
+      "version": 2,
       "combinations": 66,
       "accepted": 14,
       "rejected": 52,
-      "example_trace_id": "0e9c66ac3dd14aa4957b69a7ac4cc4ea"
+      "example_trace_id": "0e9c66ac3dd14aa4957b69a7ac4cc4ea",
+      "example_trace_model_version_id": "619f4be9992440e69bbdb18c429fe482",
+      "verification_note": "业务图与已验证版本完全相同，本次仅移除案例名称前缀。"
     }
   ]
 }
