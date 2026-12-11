@@ -18,6 +18,7 @@ services:
       SHARED_PASSWORD: ${SHARED_PASSWORD:?Set a 7-256 character shared password}
       SESSION_SECRET: ${SESSION_SECRET:?Set a session secret of at least 32 characters}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      DEMO_ENTRY_ENABLED: ${DEMO_ENTRY_ENABLED:-false}
       SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-43200}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       MAX_TRACE_STEPS: ${MAX_TRACE_STEPS:-500}

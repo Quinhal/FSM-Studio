@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import type { ModelDetail, ModelVersion } from '../types/api'
+import { transitionNote } from '../graph/transitionNote'
 
 interface Props {
   model: ModelDetail
@@ -124,7 +125,7 @@ function VersionPreview({ version }: { version: ModelVersion }) {
         {transitions.map(rule => (
           <li key={JSON.stringify([rule.source, rule.event, rule.target])}>
             {labels.get(rule.source) ?? rule.source} · {actions.get(rule.event) ?? rule.event} → {labels.get(rule.target) ?? rule.target}
-            {rule.condition_note && <>（{rule.condition_note}）</>}
+            （{transitionNote(rule, labels, actions)}）
           </li>
         ))}
       </ul> : <p>暂无转移规则。</p>}

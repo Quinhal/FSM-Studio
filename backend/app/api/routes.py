@@ -9,6 +9,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import RedirectResponse
 
 from backend.app.api.contracts import (
     ClarificationRequest,
@@ -42,16 +43,12 @@ async def require_session(request: Request) -> None:
 
 
 router = APIRouter(prefix="/api")
+entry_router = APIRouter()
 protected = APIRouter(dependencies=[Depends(require_session)])
 
 
-@router.post("/auth/login", tags=["auth"])
-async def login(body: LoginRequest, request: Request, response: Response) -> dict:
+async def establish_session(request: Request, response: Response) -> None:
     settings = request.app.state.settings
-    require_auth_config(settings)
-    request.app.state.login_limiter.check()
-    if not password_matches(body.password, settings):
-        raise AppError(401, "invalid_password", "共享口令不正确。")
     repository = request.app.state.repository
     previous = request.cookies.get(COOKIE_NAME)
     if previous:
@@ -71,7 +68,42 @@ async def login(body: LoginRequest, request: Request, response: Response) -> dic
         max_age=settings.session_ttl_seconds,
         path="/api",
     )
+
+
+@router.post("/auth/login", tags=["auth"])
+async def login(body: LoginRequest, request: Request, response: Response) -> dict:
+    settings = request.app.state.settings
+    require_auth_config(settings)
+    request.app.state.login_limiter.check()
+    if not password_matches(body.password, settings):
+        raise AppError(401, "invalid_password", "共享口令不正确。")
+    await establish_session(request, response)
     return {"authenticated": True}
+
+
+@entry_router.get("/fsm2026", include_in_schema=False)
+async def demo_entry(request: Request) -> Response:
+    require_demo_entry(request)
+    # The API-scoped cookie is sent on this second hop, allowing the existing
+    # login rotation to revoke it before issuing the replacement session.
+    return RedirectResponse(
+        "/api/auth/demo-entry", status_code=303, headers={"Referrer-Policy": "no-referrer"}
+    )
+
+
+def require_demo_entry(request: Request) -> None:
+    if not request.app.state.settings.demo_entry_enabled:
+        raise AppError(404, "not_found", "页面不存在。")
+    require_auth_config(request.app.state.settings)
+
+
+@router.get("/auth/demo-entry", include_in_schema=False)
+async def demo_login(request: Request) -> Response:
+    require_demo_entry(request)
+    request.app.state.login_limiter.check()
+    response = RedirectResponse("/", status_code=303, headers={"Referrer-Policy": "no-referrer"})
+    await establish_session(request, response)
+    return response
 
 
 @router.post("/auth/logout", tags=["auth"])

@@ -1,124 +1,261 @@
-# FSM Agent
+# FSM Studio · 有限状态机实验室
 
-自然语言 / 简短控制代码 → DFA 建模 → 人工确认 → 确定性推演与真实轨迹复盘。
+**把一句业务规则变成状态图，确认后亲手验证每一步变化。**
 
-当前**第 1–5 步已完成本地验收，第 6–7 步容器和压缩发布已验收，第 8 步服务器发布、恢复演练与公网8080浏览器验收已通过；真实LLM已配置，提供商禁止应用SDK直连，成功调用待开通权限**：工程骨架、FSM 静态校验、会话、模型版本与确认、SQLite、确定性推演/Undo、三个 Agent 的 OpenAI 兼容调用、完整前端工作台与状态图，以及真实浏览器端到端联调套件。完整范围见 [实施计划.md](实施计划.md)，业务原始定义见 [work.md](work.md)。
+FSM Studio 是一个“AI + 需求建模与验证”的在线交互作品。输入自然语言或简短伪代码，AI 会整理出状态、事件和转移关系，并指出没有写清楚的条件；你确认规则后，可以点击事件逐步推演、撤销操作，再让 AI 解释实际发生的轨迹。
 
-## 环境
+> AI 负责理解与解释，程序负责确定执行，人来做最终确认。
 
-- 本地 PowerShell 7、Git、`uv`、Python 3.12、Node.js 24、npm 12。
-- Python 使用项目 `.venv`；依赖锁文件为根目录 `uv.lock` 和 `frontend/package-lock.json`。
-- 自动测试使用临时 SQLite 和模拟 LLM，不需要真实密钥或 Docker。开发启动自动初始化 SQLite 和三个待确认案例。
+- **适用对象**：软件开发者、产品经理、业务规则设计者，以及希望理解状态机的人。
+- **使用场景**：需求评审、业务流程梳理、上线前的原型验证。
+- **作品形式**：React 前端 + FastAPI 后端的网页应用，支持 Docker 容器部署。
+- **在线演示**：[打开 FSM Studio](http://120.55.181.240:8080/)。演示口令由维护者提供，README 不公开真实口令或模型密钥。
 
-以下命令在 `E:\school\PythonProject\Test\fsm-agent` 执行。每个新终端先加载环境脚本，将缓存、临时文件和测试输出定向到工作区内；脚本只影响当前进程，不修改全局配置。
+## 目录
 
-环境脚本同时为当前 PowerShell 与 Python 子进程启用 UTF-8，以免中文异常信息被错误解码。Windows 受限环境下，Python `tempfile.TemporaryDirectory` 可能创建当前进程不可访问的 POSIX `0700` 临时目录并在清理时触发 `WinError 5`；测试夹具应使用 `.tmp` 下继承工作区权限的普通目录。若其他工具仍报权限错误，先检查报错路径和该路径 ACL；不要递归修改整个工作区或系统临时目录的权限。
+- [它能解决什么问题](#它能解决什么问题)
+- [核心功能](#核心功能)
+- [使用流程](#使用流程)
+- [技术原理与项目结构](#技术原理与项目结构)
+- [本地运行](#本地运行)
+- [测试与验证](#测试与验证)
+- [Docker 与 2C2G 服务器部署](#docker-与-2c2g-服务器部署)
+- [能力边界与常见问题](#能力边界与常见问题)
+- [进一步阅读](#进一步阅读)
 
-```powershell
-Set-Location E:\school\PythonProject\Test\fsm-agent
+## 它能解决什么问题
+
+业务规则中的“之后”“失败三次”“审核通过后”等描述，常常省略初始状态、异常操作或恢复条件。直接进入编码阶段，容易把不同人的理解写进程序。
+
+FSM（有限状态机）把这些规则拆成三个问题：
+
+| 概念 | 通俗理解 | 交通灯示例 |
+| --- | --- | --- |
+| 状态 | 现在是什么情况？ | 红灯、绿灯、黄灯 |
+| 事件 | 发生了什么事情？ | 计时结束 |
+| 转移 | 发生这件事后，会变成什么？ | 红灯 → 绿灯 |
+
+例如，“交通灯依次切换”还没有说明从哪盏灯开始。FSM Studio 会把这个问题呈现出来，让人确认，再按照确认后的规则运行。
+
+~~~mermaid
+flowchart LR
+    A[输入业务规则] --> B[AI 建模与静态检查]
+    B --> C[人工核对与修订]
+    C --> D[确认规则版本]
+    D --> E[点击事件逐步推演]
+    E --> F[按需生成轨迹复盘]
+~~~
+
+## 核心功能
+
+| 功能 | 可以做什么 |
+| --- | --- |
+| AI 建模 | 将自然语言、简短控制代码或伪代码整理为状态机，标出歧义与默认假设 |
+| 静态校验 | 检查状态引用、初始状态及转移冲突；无效输出最多进行一次自动修复 |
+| 人工修订与确认 | 回答歧义或补充意见，生成新版本；明确确认后才允许推演 |
+| 状态图与文字规则 | 自动排版、缩放、拖动、键盘调整节点；同步查看状态、事件和转移表 |
+| 单步推演与 Undo | 点击事件前进，撤销上一步；未定义事件会被记录为拦截，状态保持不变 |
+| 历史版本恢复 | 查看旧规则，将其恢复成一个新的待确认版本，保留已有版本与轨迹 |
+| AI 轨迹复盘 | 根据后端保存的实际有效轨迹解释结果和未覆盖的边界，使用带加载状态的 JSON 响应 |
+| 模型管理与持久化 | 保存模型、版本和轨迹；刷新可恢复选择，自建案例支持确认删除，经典案例受保护 |
+| 图文件导出 | 导出 React Flow JSON、可编辑 SVG、PNG；成功下载后有 60 秒冷却提示 |
+
+首次初始化数据库会预置 **登录锁定、智能门禁、交通信号灯**三个经典案例。即使不接入大模型，也能确认这些案例并进行推演。
+
+仓库还提供[电商订单售后](docs/examples/order-after-sales.md)和[SGBlog 五个复杂业务流程](docs/examples/sgblog/README.md)的规则与验收说明。它们是扩展案例资料；新建本地数据库不会自动复制演示服务器的业务数据。
+
+## 使用流程
+
+### 先用交通灯体验
+
+1. 登录工作台，在模型库选择“交通信号灯”。
+2. 阅读状态图和文字规则，核对“从哪盏灯开始”等默认假设。
+3. 若该版本尚未确认，勾选核对规则；有未解决歧义时，还需明确接受当前默认假设，再点击确认按钮。
+4. 点击“开始推演”。已有轨迹时，也可以使用“新建推演”从初始状态重新开始。
+5. 点击“计时结束”，观察红灯 → 绿灯 → 黄灯 → 红灯；点击 Undo 回到上一步。
+6. 展开“测试其他事件”，输入一个未定义事件，观察拦截记录及保持不变的状态。
+7. 接入模型服务后，点击“生成复盘”，阅读本次实际轨迹的解释。
+
+这里的“计时结束”是手动触发的事件，当前没有自动倒计时或自动换灯。
+
+### 再建立自己的规则
+
+例如输入：
+
+~~~text
+订单从待支付开始。支付成功后等待发货，未支付时可以取消。
+已支付但未发货时可以申请退款；退款成功后订单结束。
+发货后进入待收货，用户确认收货后完成。
+~~~
+
+点击“生成状态机”后，先检查 AI 是否正确理解了退款、取消等边界。可以分次提交修订；每次修订都会形成新的待确认版本，确认后再开始推演。
+
+**Undo 与历史版本恢复的区别**：Undo 撤销当前推演中的一个事件；“历史版本 → 恢复为新版本”则恢复模型规则，之后仍需人工确认。旧轨迹始终绑定原来的模型版本。
+
+删除自建案例会同时删除其版本和推演轨迹，操作前会显示确认框。经典案例不能删除。
+
+## 技术原理与项目结构
+
+### AI、程序和人的分工
+
+| 模块 | 职责 |
+| --- | --- |
+| Agent 1 | 提取状态与转移，识别输入中的歧义 |
+| Agent 2 | 根据人工反馈修订规则，尽量保留未变化节点的 ID |
+| Agent 3 | 根据模型快照和后端真实轨迹生成复盘 |
+| 后端确定性引擎 | 使用确认后的规则计算下一状态，保存事件、拦截、Undo 和有效路径 |
+| 用户 | 判断规则是否符合业务，接受或修正默认假设，做最终确认 |
+
+模型和轨迹保存在 SQLite 中。前端发送事件 ID 和轨迹版本，由后端校验并计算结果；并发冲突时重新读取真实轨迹，避免重复推进。
+
+三个 Agent 是按需调用的职责分工，模型由远程服务提供，服务器不加载大模型权重。建模、修订和复盘会请求模型服务；单步推演、Undo 与读取轨迹直接使用后端规则。
+
+### 技术栈
+
+- 前端：React、TypeScript、Vite。
+- 状态图：React Flow、`@dagrejs/dagre` 自动布局。
+- 后端：FastAPI、Pydantic、HTTPX、SQLite。
+- 模型接入：OpenAI 兼容 HTTP 接口，另有 Responses API 和可选 Codex CLI 传输。
+- 验证：pytest、Ruff、Vitest、Playwright。
+- 部署：Nginx + FastAPI 两个容器，Docker Compose 管理，Bash 脚本负责发布与运维。
+
+~~~text
+FSM-Studio/
+├─ backend/
+│  ├─ app/api/             会话、模型、推演与复盘接口
+│  ├─ app/domain/          FSM 静态校验
+│  ├─ app/db/              SQLite、模型版本与推演引擎
+│  ├─ app/prompts/         三个 Agent 的实际提示词
+│  └─ tests/               后端与部署工具测试
+├─ frontend/src/           工作台、规则确认、状态图和交互推演
+├─ frontend/tests/         浏览器验收
+├─ scripts/                本地环境、检查与发布材料准备
+├─ deploy/                 Nginx 配置、Linux 发布/备份/回滚脚本
+├─ docs/examples/          扩展业务案例
+├─ docs/reviews/           各阶段审查和验收记录
+├─ Dockerfile.remote       低内存服务器离线封装入口
+├─ Dockerfile              多阶段构建及备用构建入口
+├─ docker-compose.yml      容器资源与持久化配置
+├─ .env.example            配置模板，不含真实密钥
+├─ pyproject.toml
+└─ uv.lock                 Python 依赖锁文件
+~~~
+
+## 本地运行
+
+以下是 **Windows + PowerShell 7** 的开发流程。本地运行和测试均不需要 Docker。
+
+### 1. 准备环境并安装依赖
+
+需要 Git、PowerShell 7、uv、Python 3.12、Node.js 24 和 npm 12。Python 和 Node 依赖分别由 `uv.lock`、`frontend/package-lock.json` 锁定。
+
+下载或克隆仓库后，在项目根目录打开 PowerShell：
+
+~~~powershell
+git clone https://github.com/Quinhal/FSM-Studio.git
+Set-Location ./FSM-Studio
 . ./scripts/Enter-Dev.ps1
 uv sync --locked --group dev
 npm --prefix frontend ci
-```
+~~~
 
-依赖需要首次从 PyPI/npm 下载，已有缓存时可复用。若终端配置了不可用的代理或强制 npm 离线，先检查当前进程配置并恢复可用网络，再重新执行安装。不要将本地代理凭据写入仓库。
+如果已经取得项目文件，跳过前两行。环境脚本只调整当前终端的 UTF-8、项目虚拟环境及工作区缓存/临时路径，不修改全局配置；每个新终端都应重新加载。
 
-## 本地启动
+### 2. 创建本地配置
 
-后端终端：
+仅首次创建 `.env`，已有文件会保留：
 
-```powershell
-. ./scripts/Enter-Dev.ps1
-Copy-Item .env.example .env # 仅首次执行；已有配置不要覆盖
-# 编辑 .env，填入 SHARED_PASSWORD（7–256字）及 SESSION_SECRET（至少32字）。
-# 可用以下命令生成随机会话密钥，再写入本地 .env：
+~~~powershell
+if (-not (Test-Path -LiteralPath .env)) {
+    Copy-Item -LiteralPath .env.example -Destination .env
+}
 [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+~~~
+
+最后一条命令生成随机会话密钥。编辑 `.env`，至少填写下面的两个占位值：
+
+~~~dotenv
+SHARED_PASSWORD=REPLACE_WITH_YOUR_LOGIN_PASSWORD
+SESSION_SECRET=REPLACE_WITH_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
+COOKIE_SECURE=false
+DEMO_ENTRY_ENABLED=false
+~~~
+
+这些是占位符，必须替换。共享口令支持 7–256 字符，会话密钥至少 32 字符。初次体验可以先不填写 LLM 配置。
+
+### 3. 启动后端
+
+~~~powershell
+. ./scripts/Enter-Dev.ps1
 uv run --locked uvicorn backend.app.main:app --env-file .env --host 127.0.0.1 --port 8000 --reload --reload-dir backend
-```
+~~~
 
-`.env` 由 Uvicorn `--env-file` 加载；生产单独维护 `.env.prod`，不要提交任何真实配置。未配置共享口令/会话密钥时健康接口仍可用，业务接口返回 `503 auth_not_configured`。本地 HTTP 使用 `COOKIE_SECURE=false`；HTTPS 必须设为 `true`（代码默认），并将公网 origin 加入 `ALLOWED_ORIGINS`。会话默认 12 小时，仅存 HMAC 后的随机 token，退出会撤销；共享口令模式下所有已登录访问者共享模型和轨迹，不是多租户隔离。
+启动时会创建本地 SQLite 数据库及三个经典案例。不要将本地数据文件提交到 Git。
 
-前端终端：
+### 4. 启动前端
 
-```powershell
+另开一个 PowerShell 终端，在同一项目根目录执行：
+
+~~~powershell
 . ./scripts/Enter-Dev.ps1
 npm --prefix frontend run dev
-```
+~~~
 
-打开 <http://127.0.0.1:5173>。页面请求同源 `/api/health`，Vite 转发到 `127.0.0.1:8000`。开发服务器只绑定回环地址，端口占用时报错。后端交互文档为 <http://127.0.0.1:8000/docs>。
+- 页面：[http://127.0.0.1:5173](http://127.0.0.1:5173)
+- API 文档：[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+- 前端通过同源 `/api` 请求，由 Vite 转发到后端。
 
-```powershell
+健康检查：
+
+~~~powershell
 Invoke-RestMethod http://127.0.0.1:8000/api/health
 Invoke-RestMethod http://127.0.0.1:5173/api/health
-```
+~~~
 
-两次均应返回 `{"status":"ok","service":"fsm-api"}`。健康检查表示 API 进程可响应，不探测外部 LLM。前端先恢复会话，未登录时显示口令表单，连接异常时可重新连接。
+两次都应返回 `{"status":"ok","service":"fsm-api"}`。这只表示 API 可以响应，模型服务是否可用需通过实际建模请求验证。
 
-若默认端口被占用，可在独立后端终端使用 `--port 8002` 并将该验收前端origin加入`ALLOWED_ORIGINS`；前端终端设置 `$env:FSM_API_TARGET='http://127.0.0.1:8002'` 后运行 `npm --prefix frontend run dev -- --port 5174`。该变量仅供Vite开发代理，不包含LLM密钥，不改变生产同源API方案。
+### 5. 接入大模型
 
-## 前端工作台与页面验收
+在 `.env` 中填写服务商提供的地址、密钥和模型 ID，然后重启后端。下面的域名和大写值均为占位内容：
 
-1. 登录后选择经典案例，或点击“新建模型”输入自然语言/代码。未配置LLM也可使用三个案例推演；建模、修订和复盘缺配置时会显示错误，需显式重试。
-2. 状态图使用Dagre自动排版，可拖动或通过键盘调整节点；同一模型修订保留未变节点位置，重新排版按钮重算布局。适应画布包括返回边、自环及标签范围，文字规则提供列表和转移表。
-3. 在规则确认台选择歧义答案或填写反馈，可分批提交修订；新版本保持待确认。存在未提交反馈时不能直接确认旧规则。核对规则后勾选确认；有剩余歧义时还需明确接受默认假设。Warning不阻断确认。
-   要恢复旧规则时，点击案例标题旁的「历史版本」，选择旧版本并查看规则，再点击「恢复为新版本」。系统会追加一个待确认的版本，已有推演仍绑定原版本。
-4. 已确认版本可创建推演、触发事件和Undo。未定义事件仍可尝试，后端记录REJECTED且状态不变；Undo也能撤销该尝试。图中当前节点高亮，最近一步为成功转移时高亮对应边，轨迹列出有效路径。
-5. 推演写请求期间按钮禁用。失败或409后只重新读取真实轨迹，不自动重发；同步失败则暂停写入，点击“重新读取轨迹”恢复。新建推演保留旧记录，但当前界面切到新轨迹。
-6. 复盘为异步JSON，显示加载和可重试错误；推演改变后清除旧复盘并丢弃迟到结果。复盘文本安全渲染，不执行HTML。旧复盘请求未结束前不重复发送。
-7. 刷新时先验证会话，再从后端恢复保存的模型/轨迹；本地仅保存两个ID，不存口令、模型正文或日志。历史推演使用绑定的旧模型快照，返回最新版本后才能修订。会话过期返回登录页。
+~~~dotenv
+LLM_BASE_URL=https://api.example.com/v1
+LLM_API_KEY=REPLACE_WITH_PROVIDER_API_KEY
+LLM_MODEL=REPLACE_WITH_PROVIDER_MODEL_ID
+LLM_API_STYLE=chat_completions
+~~~
 
-第4步完成桌面与375px窄屏基本流程、键盘焦点、文本规则及真实案例推演。第5步增加生产前端构建、真实FastAPI/SQLite及本地OpenAI兼容服务的Playwright联调，覆盖自然语言/代码透传、修订确认、复盘及故障恢复。真实外部LLM兼容性和建模语义质量仍待凭据验证，详见`docs/reviews/step-05.md`。
+| 变量 | 用途 |
+| --- | --- |
+| `LLM_BASE_URL` | 服务商的兼容 API 基础地址，通常包含 `/v1` |
+| `LLM_API_KEY` | 仅后端使用的服务商密钥 |
+| `LLM_MODEL` | 服务商实际支持的模型 ID |
+| `LLM_API_STYLE` | `chat_completions`、`responses` 或 `codex_cli` |
 
-## 端到端验收
+默认调用 `/chat/completions`；仅接受 Responses API 的服务商应使用 `responses`。不同服务商的模型、协议及权限需匹配。建模与修订校验失败时最多自愈一次，复盘按用户操作触发，以普通异步 JSON 返回。
 
-首次安装依赖后下载与锁文件匹配的 Chromium；全部下载与临时配置保存在工作区：
+`codex_cli` 是可选传输模式，要求可用的 Codex 可执行文件及兼容服务配置。该模式限制为一个推理进程，禁用工具调用，并设置队列与总超时；HTTP 模式更适合先完成本地接入。提示词实际使用版本在 [backend/app/prompts](backend/app/prompts)。
 
-```powershell
-. ./scripts/Enter-Dev.ps1
-npm --prefix frontend run test:e2e:install
-npm --prefix frontend run test:e2e
-```
+### 会话与配置约定
 
-若浏览器下载网络不可用，可显式使用已经安装的 Chrome 或 Edge；不读取个人浏览器配置，不修改系统信任：
+- `.env` 用于本地，`.env.prod` 用于部署；真实值只保存在各自环境文件中。
+- HTTP 调试设置 `COOKIE_SECURE=false`；HTTPS 设置 `true`，并填写准确的 `ALLOWED_ORIGINS`。
+- 采用共享口令与服务端会话，默认有效期 12 小时；登录成功和失败都计入全站每分钟 50 次限速。
+- 所有已登录访问者共享模型库与轨迹，当前没有独立用户账号或权限分组。
+- `DEMO_ENTRY_ENABLED` 默认关闭；开启后提供无需手动填写口令的演示入口，并沿用普通会话、限速与注销机制。仅在准备开放共享工作台时启用。
+- GitHub 入口地址暂留空，显示“待上传”。上传后可在 [frontend/src/config/project.ts](frontend/src/config/project.ts) 填入公开仓库或 README 地址，重新构建前端后启用。
 
-```powershell
-. ./scripts/Enter-Dev.ps1
-$env:FSM_E2E_BROWSER_CHANNEL = 'chrome' # 或 msedge；不设置则使用锁定版本的 Chromium
-npm --prefix frontend run test:e2e
-Remove-Item Env:FSM_E2E_BROWSER_CHANNEL
-```
+## 测试与验证
 
-本轮实测使用Chrome 158.0.8127.37、Playwright 1.65.1；Chromium下载因网络中断未完成。Playwright项目名`chromium`表示引擎类别，报告的`browser`注解记录实际浏览器版本。遇到受限环境禁止创建测试子进程（`spawn EPERM`）时，需要允许本轮测试进程启动；无需更改应用代码。
+完整检查会执行依赖同步、后端校验与测试、前端类型检查、单元测试和生产构建：
 
-入口`scripts/Test-E2E.ps1`自动同步锁定Python依赖、类型检查和构建生产前端，生成一天有效的本机证书，启动隔离服务，等待健康检查，然后串行运行10个场景（不自动重试）。它不复用已有开发服务器，默认占用以下loopback端口，端口占用时直接停止：
+~~~powershell
+pwsh -NoProfile -File ./scripts/Check.ps1
+~~~
 
-| 环境变量 | 默认端口 | 用途 |
-| --- | --- | --- |
-| `FSM_E2E_HTTP_PORT` | 18765 | HTTP前端与同源API代理 |
-| `FSM_E2E_HTTPS_PORT` | 18766 | HTTPS前端与同源API代理 |
-| `FSM_E2E_API_PORT` | 18767 | HTTP会话API |
-| `FSM_E2E_PROVIDER_PORT` | 18768 | 可控OpenAI兼容测试服务 |
-| `FSM_E2E_SECURE_API_PORT` | 18769 | Secure Cookie API |
+也可分别执行：
 
-可在当前终端覆盖端口，所有端口必须不同且在1024–65535之间。API和provider仅供本机验收；fixture完全显式配置，不读取用户`.env`、真实模型密钥或开发数据库。HTTP、HTTPS分别使用独立SQLite；固定测试口令和dummy key仅用于隔离环境。测试专用控制接口只存在于`backend/tests/`，生产应用不导入它们。
-
-用例覆盖三个经典案例、自然语言/伪代码输入、部分/全部澄清、确认门禁、前进/Undo/非法事件、分支复盘、刷新恢复、静态自愈/二次失败/拒绝输入、真实上游超时、Warning、CAS冲突、服务端撤销会话、迟到复盘丢弃和HTTP/HTTPS Cookie。React Flow当前节点与每条有效轨迹均核对真实API响应；复盘请求快照与后端轨迹逐字段比较。浏览器请求不拦截、不替换应用API，检查构建JS/浏览器请求和存储中没有上游密钥。HTTPS只在一次性测试上下文接受临时证书，健康检查则仅信任该证书并校验主机名。
-
-每轮输出独立目录：`.artifacts/e2e/<run>/report/index.html`、`results.json`、截图、失败trace、服务日志及构建产物；临时证书和两份SQLite在`.tmp/e2e/<run>`。这些文件均忽略，不提交Git。成功或失败后脚本关闭自己启动的进程树，保留证据，不停止现有服务。选择性重跑可用`npm --prefix frontend run test:e2e -- --grep HTTPS`，仍创建全新的隔离环境。
-
-测试provider提供确定性模型与故障场景，用于验证接口协议、真实网络调用和应用协同；它不证明外部模型对任意自然语言/代码的语义正确性。测试专用超时为A1/2单次0.6秒、总2秒，A3单次5秒、总6秒；生产预算保持30/25/20秒和75/65/25秒。迟到复盘通过显式gate释放控制时序，不依赖固定等待。当前代理是测试用Node服务；Nginx、Docker资源限制及2C2G服务器验收属于第6–8步。
-
-## 验证
-
-先安装依赖，再运行完整检查：
-
-```powershell
-pwsh -File ./scripts/Check.ps1
-```
-
-也可按子系统运行：
-
-```powershell
+~~~powershell
 . ./scripts/Enter-Dev.ps1
 uv run --locked pytest -q
 uv run --locked ruff check backend
@@ -126,223 +263,218 @@ uv run --locked ruff format --check backend
 npm --prefix frontend run typecheck
 npm --prefix frontend run test -- --run
 npm --prefix frontend run build
-```
+~~~
 
-前端构建输出为 `.artifacts/frontend`，Vite 缓存为 `.cache/vite`。临时文件在 `.tmp`；当前工作区的 uv 缓存按上级规范使用 `../.cache/uv`。停止终端中的开发服务使用 Ctrl+C。
+浏览器端到端验收：
 
-## FSM 静态校验
-
-后端契约位于 `backend/app/schemas/fsm.py`，前端镜像类型位于 `frontend/src/types/fsm.ts`。服务层应调用 `backend.app.domain.fsm.validate_fsm(payload)`，传入已解码 JSON 对象；直接构造 `FSMDocument` 只完成字段结构检查，不代表图规则通过。
-
-```python
-from backend.app.domain.fsm import validate_fsm
-
-result = validate_fsm({
-    "is_valid_input": True,
-    "rejection_reason": None,
-    "scene_name": "等待",
-    "summary": "无已定义事件的最小状态机",
-    "initial_state": "idle",
-    "states": [{"id": "idle", "label": "等待", "type": "initial", "description": ""}],
-    "events": [],
-    "transitions": [],
-    "ambiguities": [],
-})
-assert result.can_confirm
-print(result.model_dump_json())
-```
-
-脚本通过加载环境后的 `uv run --locked python <脚本路径>` 运行。专项测试：
-
-```powershell
+~~~powershell
 . ./scripts/Enter-Dev.ps1
-uv run --locked pytest backend/tests/test_fsm_validation.py -q
-```
+npm --prefix frontend run test:e2e:install
+npm --prefix frontend run test:e2e
+~~~
 
-结果包含 `model`、`errors`、`warnings`、`can_confirm`。诊断提供稳定 `code`、字段 `path`、`severity` 和说明 `message`。结构错误返回 `model=null`；图错误保留模型用于诊断，禁止进入确认。合法拒绝输入要求非空拒绝理由、空数组及 `initial_state=null`，即使没有校验错误也不能确认。`can_confirm` 仅表示静态上可进入人工确认，**不等于已获得人工确认或可以推演**。
+可复用已安装的 Chrome 或 Edge：
 
-- 标签硬边界为 1–16 字且不能全为空白，状态描述最多 40 字；ID 完整匹配 `[a-z0-9_]+`。中文标签、标签 2–8 字、描述 15 字、场景名 12 字属于 Prompt 风格，未额外作为硬限制。
-- 所有契约字段必填、类型严格、未知字段拒绝；状态、事件、歧义 ID 各自在集合内唯一。有效模型必须有唯一初始标记且与 `initial_state` 一致。
-- 悬空引用、重复 `(source,event)`（含同目标重复边）、非初始且无有效入边状态均阻断。存在这些错误时不继续生成可能误导的可达性提示；图结构通过后，有入边但从初始状态不可达的状态产生 Warning，仍可进入人工确认。
-- 允许空事件列表、部分转移表、终态出边、自环及循环；未知事件由后端推演接口记录为 `REJECTED` 并保持状态。
-- `condition_note` 只是文本说明，不执行代码、变量、计数器或条件表达式。三次失败锁定案例验证显式离散状态；静态校验无法证明模型是否完整表达了任意自然语言原文的计数语义，仍需人工确认。
+~~~powershell
+$env:FSM_E2E_BROWSER_CHANNEL = 'chrome' # Edge 使用 msedge
+npm --prefix frontend run test:e2e
+~~~
 
-## 后端 API 与手动验收
+E2E 使用隔离数据库和可控测试模型服务，不需要真实模型密钥，也不连接开发数据库。默认测试端口为 18765–18769，报告、截图和临时证书保存在项目的忽略目录下；用例验证建模、修订、确认、推演/Undo、版本恢复、异常恢复及 HTTP/HTTPS 会话。
 
-所有修改请求使用 `Content-Type: application/json`，退出也传 `{}`；除 health/login/logout 外均要求会话。请求错误统一为 `{"error":{"code":"...","message":"...","details":...}}`，不回显口令或上游错误正文。完整请求字段可查看 `/docs`。
+模拟服务测试验证应用协同，真实服务商兼容性需要另外联调。已完成的真实三 Agent、公网和容器验收可查阅 [审查记录](docs/reviews)。
 
-登录请求使用全站共享的 60 秒滑动窗口，最多 50 次。进入密码校验的成功和失败请求都计入，超额返回 `429 login_rate_limited`。
+## Docker 与 2C2G 服务器部署
 
-| 方法与路径 | 请求/查询字段 |
+### 部署方案
+
+采用 **Web（Nginx）+ API（FastAPI）两个容器**：
+
+| 项目 | 设计 |
 | --- | --- |
-| `POST /api/auth/login` | `password` |
-| `POST /api/auth/logout`、`GET /api/auth/me` | 退出传 `{}`；查询恢复会话 |
-| `POST /api/fsm/models` | `user_input`、`input_type`（`natural_language` 或 `code`） |
-| `GET /api/fsm/models` | `limit` 默认50、最大100；`offset` |
-| `GET /api/fsm/models/{id}` | `version_limit` 默认20、最大100；`version_offset`；返回 `version_total` |
-| `DELETE /api/fsm/models/{id}` | JSON 中传当前最新的 `model_version_id`；删除自建案例及其版本与轨迹，成功返回 `{"deleted":true}` |
-| `POST /api/fsm/models/{id}/clarifications` | `model_version_id`、`clarifications`；创建新的待确认版本 |
-| `POST /api/fsm/models/{id}/restore` | `model_version_id` 指当前最新版本，`source_version_id` 指同一案例的历史版本。返回追加新待确认版本后的模型详情 |
-| `POST /api/fsm/models/{id}/confirm` | `model_version_id`、`accept_defaults`；仍有歧义时必须明确接受默认假设 |
-| `POST /api/simulations` | 已确认的 `model_version_id` |
-| `POST /api/simulations/{trace_id}/steps` | `event_id`、`expected_version` |
-| `POST /api/simulations/{trace_id}/undo` | `expected_version` |
-| `GET /api/traces/{trace_id}` | 读取当前状态、版本及有效 `trace_logs` |
-| `POST /api/traces/{trace_id}/review` | `expected_version`；一次返回 `text`、`usage`、`trace_version` 等 JSON 字段 |
+| 本地准备 | 原生 Node 构建前端，下载锁定的 Linux 二进制依赖，本地不运行 Docker |
+| 服务器封装 | 使用 `Dockerfile.remote`，串行构建；不在 2G 服务器编译前端 |
+| 构建限制 | 512 MiB、1.5 CPU、无网络安装依赖 |
+| API 容器 | 640 MiB、1.5 CPU，单 Uvicorn worker |
+| Web 容器 | 128 MiB、0.5 CPU；默认对外 8080，API 只在容器网络内访问 |
+| 持久化 | SQLite 放在命名卷 `fsm_data:/data` |
+| 日志与临时目录 | 有界日志轮转、只读根文件系统、每容器 16 MiB 临时目录 |
+| 发布 | 唯一版本标签、数据库备份、健康校验、失败恢复和版本回滚 |
 
-删除自建案例时，从模型库打开该案例的最新版本，点击标题区「删除案例」，核对名称后确认。删除会作用于共享模型库，并移除该案例的所有版本与推演轨迹。经典案例受后端保护。确认期间若有人修订了该案例，先查看新版本，再确认是否删除。
+运行容器的内存上限合计 768 MiB，为宿主机和 Docker 留出空间。目标服务器还需有足够磁盘保存镜像、发布归档和备份，部署前用 `free -m` 和 `df -h` 检查实际资源。
 
-不配置 LLM 也能用三个案例验收确认与推演。PowerShell 7 示例（服务启动后）：
+以下路径面向 **Linux x86_64**，已验收环境为 Alibaba Cloud Linux、Docker 24.x 和 Compose v2；示例使用 legacy builder 的内存/CPU 参数，其他 Docker 版本需核对构建器支持。已有的 `deploy/install-docker.sh` 针对 Alibaba Cloud Linux；其他发行版先完成 Docker Engine、Compose v2 以及 Bash/coreutils/flock 的安装，再准备 `/opt/fsm/{builds,releases,backups}` 目录。Linux 运维脚本统一为 LF 换行的 Bash，不要求安装 PowerShell。
 
-```powershell
-$base = 'http://127.0.0.1:8000'
-$session = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
-$password = Read-Host '输入 .env 中的共享口令' -MaskInput
-Invoke-RestMethod "$base/api/auth/login" -Method Post -WebSession $session -ContentType application/json -Body (@{password=$password} | ConvertTo-Json)
-Invoke-RestMethod "$base/api/auth/me" -WebSession $session
-$models = Invoke-RestMethod "$base/api/fsm/models" -WebSession $session
-$model = $models.items | Where-Object seed_key -EQ 'traffic_light'
-Invoke-RestMethod "$base/api/fsm/models/$($model.id)/confirm" -Method Post -WebSession $session -ContentType application/json -Body (@{model_version_id=$model.latest_version_id;accept_defaults=$true} | ConvertTo-Json)
-$trace = Invoke-RestMethod "$base/api/simulations" -Method Post -WebSession $session -ContentType application/json -Body (@{model_version_id=$model.latest_version_id} | ConvertTo-Json)
-$trace = Invoke-RestMethod "$base/api/simulations/$($trace.trace_id)/steps" -Method Post -WebSession $session -ContentType application/json -Body (@{event_id='timer_tick';expected_version=$trace.version} | ConvertTo-Json)
-# 此时 current_state=green，version=1。
-$trace = Invoke-RestMethod "$base/api/simulations/$($trace.trace_id)/undo" -Method Post -WebSession $session -ContentType application/json -Body (@{expected_version=$trace.version} | ConvertTo-Json)
-# 此时回到 red，version=2；版本始终递增，Undo也需要最新版本。
-Invoke-RestMethod "$base/api/traces/$($trace.trace_id)" -WebSession $session
-```
+### 1. 本地准备发布材料
 
-过期 `expected_version` 返回409，应重新读取，不盲目重试；未知事件会记录 `REJECTED` 并保持状态，Undo可以撤销该尝试。撤销节点保留审计历史，之后前进形成分支。后端只返回当前有效路径，前端不能提交替代状态或日志。修订不改旧版本/轨迹；确认只接受明确的最新版本。复盘过程中若路径改变，响应仍携带原 `trace_version`，前端必须丢弃迟到复盘。
+在已安装开发依赖的项目根目录执行：
 
-配置 `LLM_BASE_URL`（包含 `/v1` 的兼容基础地址）、`LLM_API_KEY`、`LLM_MODEL` 后可调用建模/修订/复盘；缺配置返回503。A1/A2共享5个名额、排队最多5秒，单次调用30/25秒，总处理预算75/65秒；校验失败最多一次修复，修复期间保留名额，HTTP传输不自动重试。预算包含请求开始、会话检查、排队、调用、校验与提交前检查；SQLite一旦进入不可中断的commit，会等待实际提交结果后返回，可能短暂超出预算，避免504后静默落库。A3独立2并发、单次20秒、总预算25秒，非SSE；只有显式请求复盘才调用。Token按提供商返回值统计，缺失usage不猜测；A1/2累计计数为进程内数据，A3响应附本次usage。
-
-SQLite使用WAL、外键、短事务及最长1秒busy等待；迁移版本由`PRAGMA user_version`管理，发现更高版本拒绝降级。三个案例通过同一静态校验，按seed_key幂等插入，不覆盖修订。请求体上限64KiB、接收超时10秒，持久化模型上限64KiB；每轨迹最多500次事件尝试，另限制所有审计节点累计1MiB（UTF-8 source/event/target加每节点256字节预算），Undo不释放预算。达到上限返回409，可继续读取/撤销或创建新推演。模型及历史版本均分页，防止单次响应随历史无限增长。
-
-## Docker 与实际服务器内存
-
-本轮遵守最新授权：**本地不运行Docker**。本地原生Node构建前端、下载Linux二进制wheel并保留锁定哈希；服务器仅用`Dockerfile.remote`串行离线封装镜像，不编译前端、不编译Python源码依赖。原`Dockerfile`与`Build-Release.ps1`／`Test-Containers.ps1`保留为其他环境备用，本轮不执行这些本地Docker入口。
-
-目标`120.55.181.240`重置后为Alibaba Cloud Linux4.0.7、x86_64、2核、系统可见1670MiB。通过发行版签名仓库安装Docker24.0.9及Compose2.26.1，未开放Docker远程API。构建串行限制512MiB/1.5CPU、无额外swap、`--network none`；运行API640MiB/1.5CPU，Web128MiB/0.5CPU，合计768MiB，为宿主机与Docker留约902MiB。单Uvicorn/Nginx worker，非root UID10001、只读根、每服务16MiB tmpfs、日志3×10MiB，SQLite固定`fsm_data:/data`。
-
-本地原生准备（缓存与产物都在工作区；网络配置按当前进程设置，不改全局）：
-
-```powershell
+~~~powershell
 . ./scripts/Enter-Dev.ps1
-# 若环境设置PIP_NO_INDEX=true，下载依赖时在当前进程取消该限制。
-$env:PIP_NO_INDEX = 'false'
-pwsh -NoProfile -File scripts/Prepare-RemoteRelease.ps1
-uv run --locked python scripts/Pack-RemoteContext.py
-```
+pwsh -NoProfile -File ./scripts/Prepare-RemoteRelease.ps1
+uv run --locked python ./scripts/Pack-RemoteContext.py
+~~~
 
-准备脚本拒绝覆盖`.artifacts/release-inputs`；失败保留本轮产物，确认路径后改名归档再重试。`Pack-RemoteContext.py`复核清单哈希，仅包含应用源码、离线wheel、构建前端及运维文件，不包含`.env.prod`或凭据。
+得到 `.artifacts/release-inputs/` 和 `.artifacts/remote-context.tar.gz`。材料包含构建后的前端、锁定哈希的 Linux wheel、Codex 二进制及部署所需源码，不包含真实 `.env.prod`。
 
-本轮服务器无法直连Docker Hub且镜像加速下载不完整，因此本地仅通过HTTPS读取官方Registry文件（没有Docker）：
+准备脚本会拒绝覆盖旧输入；每次发布使用独立的干净工作副本及新标签。所有配置先完成占位值替换。
 
-```powershell
-uv run --locked python scripts/Resolve-BaseImages.py --output .artifacts/base-images-official.json
-uv run --locked python scripts/Fetch-BaseImages.py
-```
+仅首次从 `.env.example` 创建 `.env.prod`，然后填写真实的口令、随机会话密钥和模型配置。公网 HTTP 的部署配置示意：
 
-该传输工具逐项检查官方manifest/config/layer SHA-256以及解压层`rootfs.diff_ids`，不解包层内路径；上传归档后**只在服务器**`docker load`，核对image ID。基础镜像证据与传输归档在`.artifacts/base-images`，应用发布归档另用.NET GZipStream。
+~~~dotenv
+APP_IMAGE_API=fsm-api:release-001
+APP_IMAGE_WEB=fsm-web:release-001
+HTTP_BIND_ADDRESS=0.0.0.0
+HTTP_PORT=8080
+COOKIE_SECURE=false
+DEMO_ENTRY_ENABLED=false
+ALLOWED_ORIGINS=http://YOUR_SERVER_IP:8080
+~~~
 
-上传白名单构建目录后在服务器Bash执行（已加载并验证`fsm-base-python:verified`、`fsm-base-nginx:verified`）：
+这只是需要调整的部分，仍需保留并填写 `SHARED_PASSWORD`、`SESSION_SECRET` 等模板字段。两个镜像标签必须与本次发布标签完全一致；`release-001`、服务器地址和所有密钥占位值都应替换成自己的值。
 
-```bash
+### 2. 上传到服务器
+
+本地 PowerShell 示例：
+
+~~~powershell
+$Server = 'root@YOUR_SERVER_IP'
+$Tag = 'release-001'
+ssh $Server "install -d -m 0700 /opt/fsm/builds/$Tag"
+(Get-FileHash -LiteralPath ./.artifacts/remote-context.tar.gz -Algorithm SHA256).Hash
+scp ./.artifacts/remote-context.tar.gz ($Server + ":/opt/fsm/builds/$Tag/context.tar.gz")
+scp ./.env.prod ($Server + ":/opt/fsm/builds/$Tag/.env.prod")
+ssh $Server "chmod 600 /opt/fsm/builds/$Tag/.env.prod"
+ssh $Server
+~~~
+
+首次 SSH 连接应核对服务器主机指纹。记录本地输出的 SHA-256，下一步与服务器结果比对。源码材料与生产环境文件分别传输，环境文件不进入镜像。
+
+### 3. 在服务器封装镜像
+
+以下在服务器 **Bash** 中执行，`TAG` 与上面的 `$Tag` 相同：
+
+~~~bash
+set -euo pipefail
+TAG=release-001
+cd "/opt/fsm/builds/$TAG"
+sha256sum context.tar.gz
+# 与本地摘要一致后再解包
+tar -xzf context.tar.gz
+
+# 未安装 Docker 时，使用 Alibaba Cloud Linux 专用安装脚本
+# 其他发行版应按前面的环境要求预先安装 Docker
+if ! command -v docker >/dev/null 2>&1; then
+    bash deploy/install-docker.sh
+fi
+docker compose version
+docker info >/dev/null
+
+# 不论 Docker 是新装还是预装，都准备完整的发布目录
+install -d -m 0750 /opt/fsm /opt/fsm/builds /opt/fsm/releases
+install -d -m 0700 /opt/fsm/backups
+
+free -m
+df -h /opt/fsm
+
+# 先取得基础镜像，构建时使用其确定的内容摘要
+docker pull python:3.12-slim-bookworm
+docker pull nginx:stable-alpine
+PYTHON_IMAGE=$(docker image inspect python:3.12-slim-bookworm --format '{{index .RepoDigests 0}}')
+NGINX_IMAGE=$(docker image inspect nginx:stable-alpine --format '{{index .RepoDigests 0}}')
+
+# 使用新标签；已存在的发布镜像不应被覆盖
+if docker image inspect "fsm-api:$TAG" >/dev/null 2>&1 ||
+   docker image inspect "fsm-web:$TAG" >/dev/null 2>&1; then
+    echo '请更换一个未使用的发布标签'
+    exit 1
+fi
+
 export DOCKER_BUILDKIT=0
 args=(--memory=512m --memory-swap=512m --cpu-quota=150000 --cpu-period=100000
       --network=none -f Dockerfile.remote
-      --build-arg PYTHON_IMAGE=fsm-base-python:verified
-      --build-arg NGINX_IMAGE=fsm-base-nginx:verified)
-docker build "${args[@]}" --target api-offline -t fsm-api:20261121-01 .
-docker build "${args[@]}" --target web-prebuilt -t fsm-web:20261121-01 .
-```
+      --build-arg "PYTHON_IMAGE=$PYTHON_IMAGE"
+      --build-arg "NGINX_IMAGE=$NGINX_IMAGE")
+docker build "${args[@]}" --target api-offline -t "fsm-api:$TAG" .
+docker build "${args[@]}" --target web-prebuilt -t "fsm-web:$TAG" .
+~~~
 
-独立Dockerfile.remote仅含轻量Python安装与静态文件COPY，避免legacy builder顺序执行普通Dockerfile中的Node阶段。官方基础tag解析为不可变内容摘要并记录；实际Nginx配置检查、wget存在、镜像架构、同源API、非root卷写入和重启持久化已在服务器验证，见[第6步审查记录](docs/reviews/step-06.md)。legacy builder弃用提示保留；以后可迁移受限BuildKit，但不得回到服务器前端编译。
+前端已经在本地完成构建，服务器只做二进制依赖安装和文件封装。如果服务器无法直接下载基础镜像，可使用 [Resolve-BaseImages.py](scripts/Resolve-BaseImages.py) 和 [Fetch-BaseImages.py](scripts/Fetch-BaseImages.py) 准备经过摘要校验的官方镜像归档，再仅在服务器导入。
 
-生产使用独立`.env.prod`，本地不公开真实值。HTTP演示设`COOKIE_SECURE=false`，Web映射8080且API无宿主机端口；HTTPS必须设true并在`ALLOWED_ORIGINS`列精确公网origin，上层TLS代理负责证书。Nginx读取期限210s，覆盖备用CLI模式含自愈的195s预算；前端建模/修订215s、复盘80s，HTTP模式后端预算保持不变。禁用上游自动重放，JSON复盘无SSE。公网IP HTTP只用于非敏感演示与临时共享口令。
+### 4. 压缩归档并启动发布
 
-## 发布与运维
+继续在同一服务器 Bash 中执行：
 
-应用运行于[http://120.55.181.240:8080/](http://120.55.181.240:8080/)，当前发布`20261201-04`，使用 HTTP 演示配置与 DeepSeek `deepseek-flash`。历史版本恢复和宽屏适配见[第16步记录](docs/reviews/step-16.md)，登录限速见[第15步记录](docs/reviews/step-15.md)，自建案例删除见[第14步记录](docs/reviews/step-14.md)，真实三个 Agent 验收见[第12步记录](docs/reviews/step-12.md)。生产口令与会话密钥保存在本地`.env.prod`及服务器对应发布目录的`.env.prod`（0600）。SSH密码取自用户指定的`password`文件。
+~~~bash
+archive="/opt/fsm/builds/$TAG/fsm-$TAG.tar.gz"
+docker save "fsm-api:$TAG" "fsm-web:$TAG" | gzip -1 > "$archive"
+SHA=$(sha256sum "$archive")
+SHA=${SHA%% *}
 
-镜像在服务器验证后执行`docker save --output /opt/fsm/builds/fsm-<tag>.tar fsm-api:<tag> fsm-web:<tag>`，SFTP下载到`.artifacts`，本地只压缩：
+release="/opt/fsm/releases/$TAG"
+mkdir -m 0700 "$release"
+install -d -m 0750 "$release/deploy"
+install -m 0600 .env.prod "$release/.env.prod"
+install -m 0644 docker-compose.yml "$release/docker-compose.yml"
+for file in common.sh sqlite_admin.py smoke.py server-start.sh verify.sh backup.sh rollback.sh; do
+    install -m 0644 "deploy/$file" "$release/deploy/$file"
+done
+cp -- "$archive" "$release/fsm-$TAG.tar.gz"
 
-```powershell
-pwsh -NoProfile -File scripts/Compress-Release.ps1 -TarPath .artifacts/fsm-<tag>.tar
-```
+bash "$release/deploy/server-start.sh" "$TAG" "$SHA"
+~~~
 
-生成`.tar.gz`和`.sha256`，全部流释放、hash成功后删除中间tar。服务器重新上传后`docker load --input <archive.tar.gz>`并核对镜像ID、架构。自动上传入口拒绝覆盖远程同名tag：
+启动脚本会校验归档和镜像、备份已有数据库、启动 API/Web 并等待健康检查，通过后切换 `/opt/fsm/current`。失败时按原发布配置恢复，保留发布证据。首次部署应使用干净的数据卷；升级需保留已有 `fsm_data`。
 
-```powershell
-. ./scripts/Enter-Dev.ps1
-pwsh -NoProfile -File deploy/Upload.ps1 `
-  -Server root@120.55.181.240 `
-  -PasswordFile E:/school/PythonProject/Test/password `
-  -KnownHosts .cache/ssh/known_hosts `
-  -Tag 20261121-05 -TimeoutSeconds 900
-```
+如果要在 Windows 压缩从服务器导出的原始 `.tar`，可运行：
 
-命令示例中的已发布tag不能重复使用；新发布需新tag、对应镜像归档及`.env.prod`镜像标签。上传工具固定SSH主机指纹，未知/变更指纹拒绝连接，不自动跳过校验。仅上传Compose、生产env、归档及7个运维文件；新目录0700、env0600、运维脚本0644。连接/输出脱敏，失败保留发布证据，不重发状态修改。网络不可用且paramiko5.1.0已缓存时可在当前进程设`UV_OFFLINE=1`，不修改全局配置。
+~~~powershell
+pwsh -NoProfile -File ./scripts/Compress-Release.ps1 -TarPath .artifacts/fsm-YOUR_TAG.tar
+~~~
 
-服务器固定`/opt/fsm/releases/<tag>`、项目`fsm`、卷`fsm_data`；成功后原子更新`/opt/fsm/current`。部署前停Web/API并备份，候选API先启动通过再开放Web。首版只自动处理相同SQLite schema，跨schema需另行迁移方案。失败按旧发布原始配置恢复，不删除卷或覆盖原发布目录。
+该工具使用 .NET GZipStream，流关闭且校验成功后删除中间 `.tar`，不依赖 Windows 安装 gzip。上面的主流程直接在服务器流式压缩，无需本地 Docker。
 
-```bash
+### 5. 上线验收与日常运维
+
+在云安全组或防火墙放行计划使用的 Web 端口后，从本地检查公网：
+
+~~~powershell
+Invoke-RestMethod http://YOUR_SERVER_IP:8080/healthz
+Invoke-RestMethod http://YOUR_SERVER_IP:8080/api/health
+~~~
+
+再用浏览器打开 `http://YOUR_SERVER_IP:8080/`，检查登录、打开经典案例、确认、单步前进、Undo 和刷新。配置模型服务后，再测试新建规则、修订和复盘。
+
+在服务器检查发布状态、备份和回滚：
+
+~~~bash
 bash /opt/fsm/current/deploy/verify.sh --release "$(readlink -f /opt/fsm/current)"
 bash /opt/fsm/current/deploy/backup.sh --release "$(readlink -f /opt/fsm/current)"
-bash /opt/fsm/current/deploy/rollback.sh --tag PREVIOUS_TAG
-# 显式时间点恢复：先停写、保存当前应急快照，再替换活动库。
-bash /opt/fsm/current/deploy/rollback.sh --tag PREVIOUS_TAG --restore /opt/fsm/backups/VERIFIED_BACKUP.sqlite3
-```
+bash /opt/fsm/current/deploy/rollback.sh --tag PREVIOUS_RELEASE_TAG
+~~~
 
-备份用SQLite backup API，包含WAL已提交数据，校验integrity/foreign_keys/schema及SHA；备份目录0700、文件0600。工具容器128MiB、UID10001、无网络。`--restore`会回到指定时间点，之后写入保留于应急快照，不会自动出现在活动库；恢复时先校验临时库、checkpoint旧库并清旧WAL，再同卷原子替换。所有写运维使用flock；从不`down -v`。Linux仅需Bash、Docker Compose、coreutils、flock，无需PowerShell/Python/jq主机安装。
+替换 `PREVIOUS_RELEASE_TAG` 为真实的旧标签。代码回滚与业务数据恢复分开处理；恢复指定备份需要显式使用回滚脚本的 `--restore` 参数，并按运维流程停写、校验备份。
 
-部署浏览器验收只保留list/JSON报告，关闭trace、video和HTML reporter。HTML会记录成功输入步骤的参数，因此不用它保存真实口令验收；截图仅在登录后生成。报告与截图留在忽略目录，提交前检查凭据：
+HTTP 配置用于演示。正式 HTTPS 部署需要在外层配置域名和 TLS 反向代理，将 `COOKIE_SECURE=true`、`ALLOWED_ORIGINS` 改为准确的 HTTPS origin；Nginx 的 210 秒读取超时保留对模型长请求的覆盖。
 
-```powershell
-. ./scripts/Enter-Dev.ps1
-$env:FSM_PUBLIC_URL='http://120.55.181.240:8080'
-$env:FSM_DEPLOY_ACCESS_MODE='public'
-$env:FSM_DEPLOY_ENV_FILE=Join-Path $PWD '.env.prod'
-$env:FSM_E2E_BROWSER_CHANNEL='chrome'
-$env:FSM_DEPLOY_EXPECT_NO_LLM='false' # 当前已配置；未配置负例不适用
-$env:FSM_DEPLOY_LIVE_LLM='true' # 显式允许调用真实外部模型，产生实际用量
-$env:FSM_DEPLOY_ARTIFACT_DIR=Join-Path $PWD '.artifacts/deployment-browser/NEW_RUN'
-New-Item -ItemType Directory $env:FSM_DEPLOY_ARTIFACT_DIR | Out-Null
-node frontend/node_modules/playwright/cli.js test --config frontend/playwright.deploy.config.ts --grep '部署三案例|真实三'
-```
+## 能力边界与常见问题
 
-若用SSH隧道诊断，改为本机转发origin并设`FSM_DEPLOY_ACCESS_MODE=ssh-tunnel`，报告会明确访问边界。上述命令验证当前经典案例和真实LLM流程，测试会创建模型与轨迹；不选择只适用于未配置LLM的负例。三案例和确定性推演不依赖外部模型。
+- **推演范围**：当前使用离散状态和事件，不执行上传代码，不进行金额、库存等运行时变量计算，也没有自动定时调度。次数限制需要展开为“失败一次、失败两次、已锁定”等独立状态。
+- **条件说明**：转移上的文字说明用于帮助理解，不会作为程序表达式执行。业务条件通常需要拆成不同事件。
+- **AI 准确性**：AI 可能遗漏规则或误解文字；静态校验保证结构和确定性约束，业务语义仍由人核对。复盘文本也应结合真实轨迹判断。
+- **接入失败**：检查服务地址、模型 ID、API 协议、权限及网络。未配置模型时仍能推演经典案例；建模、修订和复盘会提示服务不可用。
+- **401 / 登录后仍回到登录页**：检查口令、会话状态和 Cookie 配置；HTTP 本地开发需关闭 Secure 标志。配置变更后重启后端。
+- **409 / 轨迹版本冲突**：重新读取后端轨迹，再决定是否继续；页面不会自动重放失败事件。
+- **图中文字偏小**：放大状态图或使用“查看文字规则”；可以重新排版、适应画布或导出图文件。
+- **默认端口被占用**：后端换端口时，在前端终端设置 `$env:FSM_API_TARGET='http://127.0.0.1:8002'`；若前端也换端口，更新 `ALLOWED_ORIGINS` 后重启后端。
+- **数据与密钥**：`.gitignore` 已排除真实环境配置、依赖、缓存、数据库及归档。Git 已跟踪的文件不会因新增忽略规则自动移除，上传前仍需核对待提交内容。
 
-## 项目结构与阶段提交
+## 进一步阅读
 
-```text
-fsm-agent/
-  backend/app/          FastAPI 应用
-  backend/tests/        后端测试
-  frontend/            React、TypeScript、Vite、Vitest
-  scripts/             PowerShell 开发环境与检查入口
-  docs/reviews/        每阶段独立审查与验证记录
-  pyproject.toml       Python 依赖及工具配置
-  uv.lock              Python 锁文件
-  实施计划.md           唯一维护源，父目录保留同步交付副本
-```
-
-每阶段先验证，执行独立 Review，修复并复测，记录结果，再仅暂存相关文件并创建本地 Git 提交。默认不 push。真实环境文件、密钥、数据库、依赖目录和构建产物不入库。容器、发布与LF换行Bash运维脚本已交付，服务器内部、备份回滚、公网健康与浏览器验收已通过；真实LLM联调已使用DeepSeek通过。此前服务商的client_not_allowed故障属于历史记录，见[第9步记录](docs/reviews/step-09.md)。
-
-LLM协议可通过LLM_API_STYLE选择chat_completions（默认）、responses或codex_cli；Responses使用/v1/responses，基础地址仍写到/v1。当前生产使用deepseek-flash与chat_completions，密钥只保存在忽略的环境文件。
-
-
-## DeepSeek 实际联调（2026-11-22）
-
-2026-11-22 发布 `20261122-02` 使用 `https://api.deepseek.com/v1`、`deepseek-flash` 和 `chat_completions` 完成真实联调；当前浅色发布继续使用该模型配置。密钥仅存于忽略的环境文件。真实公网测试已完成 Agent 1 生成、Agent 2 修订、人工确认、前进、非法事件和 Agent 3 对后端真实轨迹的复盘；浏览器另验证 Undo、分支和刷新。公网地址为 http://120.55.181.240:8080/ 。
-
-另支持 `codex_cli` 模式：三 Agent 共用一个进程名额，最多三个等待、排队最多 5 秒；A1/2 单次最多 90 秒、整体最多 195 秒，A3 单次 60 秒、整体 70 秒。CLI 禁用工具、隔离临时目录并限制输出；它不保证 HTTP 模式的 temperature 和 max_tokens 参数。HTTP 模式保留原有的并发与超时。Nginx 读取超时 210 秒，前端建模/修订 215 秒、复盘 80 秒。部署重启时，正在进行的长请求可能被取消，取消路径会回收进程。
-
-服务器实际内存 1670 MiB，API 和 Web 上限分别 640 MiB、128 MiB；本地未使用 Docker。上传工具曾在最终远程验证阶段报错，发布目录和 current 已切换；随后独立执行服务器 verify.sh、实际三 Agent API 和公网浏览器均通过，详见 `docs/reviews/step-10.md`。
-
-## 功能复验与浅色部署（2026-11-23）
-
-配色实施阶段后端291项通过、1项Linux专属测试在Windows跳过，前端53项通过；本地浏览器11项与公网浏览器2项通过，具体覆盖和边界见[第11步记录](docs/reviews/step-11.md)。这些是配色实施阶段的记录，本次部署复用已验证的应用代码，并重新执行类型检查、生产构建和实际公网验收。
-
-用户确认后已部署灰白底、靛蓝操作、青绿成功与当前状态的浅色方案，保留琥珀警告及红色错误。发布`20261123-01`只重建Web，API镜像内容与旧版本一致并使用新标签；本地未运行Docker。服务器构建限制512MiB，运行API/Web上限640/128MiB，保留原SQLite卷及发布前快照。
-
-部署后公网两项浏览器验收通过，包括实际浅色样式、SVG高亮、刷新、手机缩放及真实三个Agent。原有模型/轨迹读取结果与部署前完全一致；首页和四个静态资源的SHA-256与本地构建一致。详情见[第12步记录](docs/reviews/step-12.md)。页面刷新即可加载新配色。手机画布默认适应全图，阅读小字时可放大或展开文字规则；完整本地回归入口仍为`npm --prefix frontend run test:e2e`。
+- [实施计划](实施计划.md)：项目开发与交付安排。
+- [原始提示词与业务定义](work.md)：设计依据；实际运行实现以代码和配置为准。
+- [FSM 数据契约](backend/app/schemas/fsm.py)与[静态校验](backend/app/domain/fsm.py)。
+- [后端接口](backend/app/api/routes.py)与[持久化、版本和推演逻辑](backend/app/db/repository.py)。
+- [电商订单售后案例](docs/examples/order-after-sales.md)。
+- [SGBlog 五个复杂流程](docs/examples/sgblog/README.md)。
+- [阶段审查与验收记录](docs/reviews/)：详细测试、真实模型联调和部署证据。

@@ -8,6 +8,7 @@ import {
 import { StudioStore } from './store/studio'
 import { DeleteModelButton } from './components/DeleteModelButton'
 import { VersionHistory } from './components/VersionHistory'
+import { ProjectRepositoryLink } from './components/ProjectRepositoryLink'
 import { RuleEditor } from './pages/RuleEditor'
 import { SimulationPanel } from './pages/SimulationPanel'
 
@@ -45,18 +46,21 @@ export function App({ store: providedStore }: { store?: StudioStore }) {
           </div>
         </div>
         <span className="header-note">规则有据 · 推演可见</span>
-        {state.auth === 'authenticated' && (
-          <button
-            className="ghost"
-            disabled={!!busy}
-            onClick={() => {
-              setPassword('')
-              void store.logout()
-            }}
-          >
-            退出登录
-          </button>
-        )}
+        <div className="header-actions">
+          <ProjectRepositoryLink />
+          {state.auth === 'authenticated' && (
+            <button
+              className="ghost"
+              disabled={!!busy}
+              onClick={() => {
+                setPassword('')
+                void store.logout()
+              }}
+            >
+              退出登录
+            </button>
+          )}
+        </div>
       </header>
       {state.error && (
         <div className="error-banner" role="alert">

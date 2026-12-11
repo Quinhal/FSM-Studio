@@ -81,6 +81,14 @@ describe('StateGraph integration', () => {
     expect(screen.getByText('等待开门', { exact: false })).toBeInTheDocument()
   })
 
+  it('explains transitions when an older model has no condition note', () => {
+    const document = model()
+    document.transitions[0].condition_note = ''
+    render(<StateGraph document={document} modelId="one" />)
+    expect(screen.getByText('在“关闭”触发“开门”后，进入“打开”。')).toBeInTheDocument()
+    expect(screen.queryByText('—')).not.toBeInTheDocument()
+  })
+
   it('exposes editable React Flow, SVG, and PNG downloads', () => {
     render(<StateGraph document={model()} modelId="one" />)
     expect(screen.getByRole('button', { name: '导出 React Flow JSON' })).toBeEnabled()

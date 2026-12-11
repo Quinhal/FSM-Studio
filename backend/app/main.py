@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
-from backend.app.api.routes import router
+from backend.app.api.routes import entry_router, router
 from backend.app.core.config import Settings
 from backend.app.core.errors import AppError
 from backend.app.core.middleware import RequestGuard
@@ -70,6 +70,7 @@ def create_app(settings: Settings | None = None, *, agents: AgentService | None 
         )
 
     app.include_router(router)
+    app.include_router(entry_router)
 
     @app.get("/api/health", response_model=HealthResponse, tags=["health"])
     async def health() -> HealthResponse:

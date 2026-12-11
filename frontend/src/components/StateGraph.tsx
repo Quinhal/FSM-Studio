@@ -6,6 +6,7 @@ import {
 import '@xyflow/react/style.css'
 import type { FSMDocument, State } from '../types/fsm'
 import { graphBounds, layoutStates, NODE_HEIGHT, NODE_WIDTH, routeTransitions, transitionPath } from '../graph/layout'
+import { transitionNote } from '../graph/transitionNote'
 import {
   buildReactFlowJson, convertSvgToPng, createEditableSvg, getGraphExportCooldownMs,
   graphExportBaseName, prepareGraphDownload, resolveGraphExportTheme,
@@ -232,7 +233,7 @@ function GraphCanvas({ document, modelId, currentState, lastTransition }: StateG
         <caption>确定性转移规则</caption><thead><tr><th scope="col">原状态</th><th scope="col">事件</th><th scope="col">目标状态</th><th scope="col">说明</th></tr></thead>
         <tbody>{document.transitions.map((transition) => <tr key={JSON.stringify([transition.source, transition.event])}>
           <td>{stateLabels.get(transition.source)}</td><td>{eventLabels.get(transition.event)}</td>
-          <td>{stateLabels.get(transition.target)}</td><td>{transition.condition_note || '—'}</td>
+          <td>{stateLabels.get(transition.target)}</td><td>{transitionNote(transition, stateLabels, eventLabels)}</td>
         </tr>)}</tbody>
       </table></div> : <p>当前模型没有定义转移。</p>}
     </details>

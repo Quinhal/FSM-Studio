@@ -17,6 +17,7 @@ class Settings(BaseModel):
     shared_password: str = Field(default="", repr=False)
     session_secret: str = Field(default="", repr=False)
     cookie_secure: bool = True
+    demo_entry_enabled: bool = False
     session_ttl_seconds: int = Field(default=43200, ge=60, le=604800)
     allowed_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
     max_trace_steps: int = Field(default=500, ge=1, le=5000)

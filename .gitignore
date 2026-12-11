@@ -1,32 +1,85 @@
-# Local configuration and credentials
+# Keep source, lockfiles, .env.example and formal project documents versionable.
+# These rules do not remove files that Git already tracks.
+
+# Local environment configuration and credentials (including nested copies)
 .env
 .env.*
+*.env
+*.env.*
+.envrc
 !.env.example
+password
+password.txt
+.credentials/
+credentials.local.json
+/credentials.json
+/secrets.json
+/auth.json
+**/.codex/auth.json
+.ssh/
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+id_ecdsa
+id_ecdsa.*
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
+*.keystore
 
-# Python
+# Python environments, bytecode, distributions and tool caches
 .venv/
+venv/
+env/
 __pycache__/
 *.py[cod]
 *.egg-info/
+*.egg
+*.whl
+__pypackages__/
 .pytest_cache/
 .ruff_cache/
-.coverage*
+.mypy_cache/
+.pytype/
+.pyre/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
 htmlcov/
 
-# JavaScript / build outputs
+# JavaScript dependencies, generated builds and tool caches
 node_modules/
 dist/
 build/
 coverage/
 *.tsbuildinfo
+.vite/
+.vite-temp/
+.vitest/
+.vitest-cache/
+.npm/
+.parcel-cache/
+.eslintcache
+.stylelintcache
+.nyc_output/
+lcov.info
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-# Workspace scratch and runtime data
+# Workspace scratch, build artifacts and local runtime data
 .tmp/
 .cache/
 .artifacts/
 data/
+logs/
+backups/
 *.db
 *.db-*
 *.sqlite
@@ -34,11 +87,53 @@ data/
 *.sqlite3
 *.sqlite3-*
 *.log
+*.pid
+*.pid.lock
+
+# Browser recordings, reports and saved authentication state
 playwright-report/
 test-results/
+blob-report/
+**/playwright/.cache/
+**/playwright/.auth/
+**/tests/.auth/
 
-# Editor / OS
+# Release/image exports and project source archives
+*.zip
+*.tar
+*.tar.gz
+*.tar.bz2
+*.tar.xz
+*.tgz
+*.7z
+*.rar
+*.zip.sha256
+*.tar.sha256
+*.tar.gz.sha256
+
+# Editor and Office temporary files (keep finished documents)
 .idea/
 .vscode/
+.history/
+*.code-workspace
+*.swp
+*.swo
+*.bak
+*.tmp
+*.temp
+*.orig
+*.rej
+*~
+~$*
+
+# Keep these local deliverables out of the source release; the report contains
+# demo login information and the Git history export is generated locally.
+/《人工智能基础与应用》实验报告 第5版 增补项目启动提示词.docx
+/FSM Studio 本地Git提交记录.txt
+
+# Operating-system metadata
 .DS_Store
+._*
 Thumbs.db
+ehthumbs.db
+desktop.ini

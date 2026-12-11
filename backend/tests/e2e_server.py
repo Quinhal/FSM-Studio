@@ -68,6 +68,7 @@ def fixture_settings(config: FixtureConfig, *, secure: bool) -> Settings:
         shared_password=FIXTURE_PASSWORD,
         session_secret=FIXTURE_SECRET,
         cookie_secure=secure,
+        demo_entry_enabled=True,
         allowed_origins=(
             (f"https://127.0.0.1:{config.https_port}",)
             if secure

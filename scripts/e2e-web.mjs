@@ -21,7 +21,7 @@ const types = {
 
 function handler(apiPort, protocol) {
   return async (request, response) => {
-    if (request.url === '/api' || request.url?.startsWith('/api/')) {
+    if (request.url === '/api' || request.url?.startsWith('/api/') || /^\/fsm2026(?:\?|$)/.test(request.url ?? '')) {
       const upstream = http.request({
         hostname: '127.0.0.1', port: apiPort, path: request.url,
         method: request.method,
