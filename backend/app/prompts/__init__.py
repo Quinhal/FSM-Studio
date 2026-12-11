@@ -1,4 +1,4 @@
-"""Prompt resources derived from work.md and superseded by the approved plan."""
+"""Prompt resources used by the FSM modeling and review agents."""
 
 import re
 from pathlib import Path

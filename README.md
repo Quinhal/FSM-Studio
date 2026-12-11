@@ -62,7 +62,7 @@ flowchart LR
 
 首次初始化数据库会预置 **登录锁定、智能门禁、交通信号灯**三个经典案例。即使不接入大模型，也能确认这些案例并进行推演。
 
-仓库还提供[电商订单售后](docs/examples/order-after-sales.md)和[SGBlog 五个复杂业务流程](docs/examples/sgblog/README.md)的规则与验收说明。它们是扩展案例资料；新建本地数据库不会自动复制演示服务器的业务数据。
+首次初始化数据库会预置三个经典案例；其他模型需要通过工作台或种子逻辑自行创建。新建本地数据库不会自动复制演示服务器的业务数据。
 
 ## 使用流程
 
@@ -131,8 +131,6 @@ FSM-Studio/
 ├─ frontend/tests/         浏览器验收
 ├─ scripts/                本地环境、检查与发布材料准备
 ├─ deploy/                 Nginx 配置、Linux 发布/备份/回滚脚本
-├─ docs/examples/          扩展业务案例
-├─ docs/reviews/           各阶段审查和验收记录
 ├─ Dockerfile.remote       低内存服务器离线封装入口
 ├─ Dockerfile              多阶段构建及备用构建入口
 ├─ docker-compose.yml      容器资源与持久化配置
@@ -243,7 +241,7 @@ LLM_API_STYLE=chat_completions
 - 采用共享口令与服务端会话，默认有效期 12 小时；登录成功和失败都计入全站每分钟 50 次限速。
 - 所有已登录访问者共享模型库与轨迹，当前没有独立用户账号或权限分组。
 - `DEMO_ENTRY_ENABLED` 默认关闭；开启后提供无需手动填写口令的演示入口，并沿用普通会话、限速与注销机制。仅在准备开放共享工作台时启用。
-- GitHub 入口地址暂留空，显示“待上传”。上传后可在 [frontend/src/config/project.ts](frontend/src/config/project.ts) 填入公开仓库或 README 地址，重新构建前端后启用。
+- GitHub 入口位于页面顶部，链接到 [FSM Studio README](https://github.com/Quinhal/FSM-Studio#readme)。地址配置在 [frontend/src/config/project.ts](frontend/src/config/project.ts)。
 
 ## 测试与验证
 
@@ -282,7 +280,7 @@ npm --prefix frontend run test:e2e
 
 E2E 使用隔离数据库和可控测试模型服务，不需要真实模型密钥，也不连接开发数据库。默认测试端口为 18765–18769，报告、截图和临时证书保存在项目的忽略目录下；用例验证建模、修订、确认、推演/Undo、版本恢复、异常恢复及 HTTP/HTTPS 会话。
 
-模拟服务测试验证应用协同，真实服务商兼容性需要另外联调。已完成的真实三 Agent、公网和容器验收可查阅 [审查记录](docs/reviews)。
+模拟服务测试验证应用协同，真实服务商兼容性需要另外联调。部署脚本和健康检查命令可用于上线前复验。
 
 ## Docker 与 2C2G 服务器部署
 
@@ -471,10 +469,5 @@ HTTP 配置用于演示。正式 HTTPS 部署需要在外层配置域名和 TLS 
 
 ## 进一步阅读
 
-- [实施计划](实施计划.md)：项目开发与交付安排。
-- [原始提示词与业务定义](work.md)：设计依据；实际运行实现以代码和配置为准。
 - [FSM 数据契约](backend/app/schemas/fsm.py)与[静态校验](backend/app/domain/fsm.py)。
 - [后端接口](backend/app/api/routes.py)与[持久化、版本和推演逻辑](backend/app/db/repository.py)。
-- [电商订单售后案例](docs/examples/order-after-sales.md)。
-- [SGBlog 五个复杂流程](docs/examples/sgblog/README.md)。
-- [阶段审查与验收记录](docs/reviews/)：详细测试、真实模型联调和部署证据。
